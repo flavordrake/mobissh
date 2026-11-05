@@ -17,6 +17,7 @@ These are the project additions.
 - `gh-ops.sh fetch-issues` writes one shared default file (`$MOBISSH_TMPDIR/fetched-issues.md`) that concurrent agents clobber: always pass `--out <own file>`.
 - Scripts run by RELATIVE path (`scripts/x.sh`) from the agent's worktree root: the allow-list matches `Bash(scripts/*)` relative to CWD, so an absolute main-repo path is denied, and it would run main's code, not the agent's.
 - Never end a turn on a pending gate, test run or Monitor. A stopped agent is never re-invoked by its own background job: run gates in the foreground (long timeout) or read the task's output file until it reports, then finish through to `DEVELOP_RESULT`.
+- **Never touch the real tmux server.** fd-dev's default tmux server (`/tmp/tmux-1001/default`) holds the owner's and peer sessions. Test or scratch tmux runs `env -u TMUX tmux -L <private-name>` (an inherited `$TMUX` overrides `TMUX_TMPDIR` and `-L`-less commands hit the real server), and `kill-server` only ever with `-L <private-name>`. A #1299 scratch script without this killed the real server (2026-10-24).
 - Develop agents in this repo additionally: run `semgrep scan --config auto` on their changed files and log real findings to the TRACE's `logs/security-findings.md` (fix trivial ones, never block on the rest); never add inline styles to `public/` HTML; never log secrets (telemetry rings and bug reports leave the device).
 
 ## Repo safety
