@@ -6,6 +6,9 @@ verify". Each bullet: ONE short line, what changed — NOT how to test it. Keep
 internal/test/CI/refactor work OUT. **Update this every release** (gen-apk-install-page.sh
 warns when native/lib has commits newer than this file).
 
+## v0.1.13-dev+208 (2026-11-29): edit JSON, CSV, YAML, config files and dotfiles
+- **Every text file in the file browser is now editable**, not just Markdown: JSON, CSV, TSV, YAML, TOML, INI, `.conf`, `.inf`, `.env`, systemd units, Terraform, Lua, diffs, subtitles and more, plus any dotfile (`.env.local`, `.bashrc.bak`). Edit, Save and Discard work as in the Markdown viewer; a file that isn't clean UTF-8 opens read-only with a banner explaining why, so saving can't corrupt it. (#1301) **Device-test:** open a `.json` or `.conf` file over SFTP, edit it, save, and check the change on the host.
+
 ## v0.1.13-dev+207 (2026-10-24): tmux pane links work on Tailscale SSH hosts
 - **A tmux link into an open session that's already in tmux now switches and selects instead of offering to type `tmux new-session`**, on hosts that use Tailscale SSH (like fd-dev). MobiSSH found its own tmux client by looking for the OpenSSH server process, which Tailscale SSH doesn't have; it now matches by the SSH connection itself. (#1299) **Device-test:** tap a MobiHarness terminal link while your fd-dev session is inside tmux.
 
