@@ -19,6 +19,12 @@ const Set<String> _textExtensions = {
   'xml', 'html', 'htm', 'css', 'scss', 'less', 'svg',
   'sql', 'csv', 'tsv', 'properties', 'gradle', 'lock',
   'gitignore', 'dockerfile', 'makefile',
+  // #1301: config / data / script formats the owner expects to edit. `plist`
+  // is XML-text only; a binary plist fails the UTF-8 guard and stays read-only.
+  'inf', 'cnf', 'jsonl', 'ndjson', 'json5', 'geojson', 'webmanifest',
+  'psv', 'service', 'socket', 'timer', 'desktop', 'rc', 'plist',
+  'editorconfig', 'npmrc', 'nvmrc', 'tf', 'tfvars', 'hcl', 'nix', 'lua',
+  'vim', 'diff', 'patch', 'srt', 'vtt',
 };
 
 /// True when [name] ends with a known text/code extension (case-insensitive).
@@ -48,17 +54,17 @@ const Set<String> _extensionlessTextNames = {
 };
 
 /// True when [name] has no real extension yet is conventionally text:
-///   (a) a bare dotfile — leading dot, no inner dot (`.bashrc`, `.gitconfig`,
-///       `.vimrc`). Files like `.tmux.conf` already match by their `.conf`
-///       extension, so this only covers the no-extension case (PWA `isDotfile`).
+///   (a) any dotfile — leading dot (`.bashrc`, `.gitconfig`, `.env.local`,
+///       `.bashrc.bak`), but not `.` or `..` (PWA `isDotfile`).
 ///   (b) a well-known extensionless name (`config`, `Dockerfile`, `LICENSE`,
 ///       `known_hosts`, …), case-insensitive.
 /// A bare `config` arriving as the basename of `~/.ssh/config` is the motivating
 /// case (#893).
 bool isExtensionlessTextName(String name) {
   if (name.isEmpty) return false;
-  // (a) bare dotfile: leading dot and no further dot.
-  if (name.startsWith('.') && name.indexOf('.', 1) == -1) return true;
+  // (a) any dotfile, inner dot or not (#1295, #1301): `.env.local`,
+  // `.bashrc.bak`. Not the `.` / `..` directory entries.
+  if (name.startsWith('.') && name != '.' && name != '..') return true;
   // (b) well-known extensionless names (must genuinely have no extension).
   final dot = name.lastIndexOf('.');
   if (dot > 0 && dot != name.length - 1) return false;

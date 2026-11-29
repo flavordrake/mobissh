@@ -7,7 +7,7 @@ MobiSSH speaks SSH directly from the phone to your host (dartssh2, no relay, no 
 ## Features
 
 - **Links, paths and commands light up.** URLs, file paths and command lines in the output get a soft highlight and a chip in the gutter. Tap a URL to copy it, tap a path to open it in the file browser, tap a command's chip to copy the whole command.
-- **SFTP browser with round-trip editing.** Browse the host, open a Markdown file, edit it with the full phone keyboard and save it back. Uploads resume; downloads are size-checked.
+- **SFTP browser with round-trip editing.** Browse the host, open a Markdown, JSON, CSV, YAML, config or other text file, edit it with the full phone keyboard and save it back (files that are not valid UTF-8 open read-only). Uploads resume; downloads are size-checked.
 - **Viewers.** Rendered Markdown (with Mermaid), text and code, PDF, HTML and images, with pinch-zoom.
 - **Swipe scrolls tmux.** With tmux mouse mode on, a vertical swipe scrolls tmux's history and a horizontal swipe changes window; no prefix keys.
 - **Keybar and compose bar.** Esc, sticky Ctrl, Tab, arrows and the usual control keys in one row; a compose box where swipe typing and voice dictation work, with per-session history.

@@ -33,7 +33,7 @@
 #   elsewhere | <file>_test.dart       | <the runner that owns it>
 # No field may contain a `|`. Every known-red needs BOTH an issue and a reason.
 
-accepted  | 20260920T155254Z | expect=89 | known-red=10 | elsewhere=1
+accepted  | 20260920T155254Z | expect=90 | known-red=10 | elsewhere=1
 
 # --- not this suite's to run ------------------------------------------------
 # Cross-checked against the test's own `// Runner:` header: a test declares its
@@ -145,6 +145,7 @@ expect    | sftp_upload_test.dart
 expect    | shell_bytes_smoke_test.dart
 expect    | single_session_soft_drop_fgs_1018_test.dart
 expect    | terminal_layout_fill_test.dart
+expect    | text_editor_1301_test.dart
 expect    | tmux_scrollback_test.dart
 expect    | tmux_status_tap_kbrace_test.dart
 expect    | tmux_status_tap_sgr_test.dart

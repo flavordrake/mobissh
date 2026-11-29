@@ -7,8 +7,10 @@
 // scrollable, selectable monospace view — matching the terminal aesthetic the
 // PWA uses. A fetch error surfaces a graceful error state rather than crashing.
 //
-// READ-ONLY for this slice (#776): no editing, no save. Editing is a later
-// slice. State is per-screen (sessionId + entry) — no global viewer state.
+// EDIT (#1301): the same Edit / Save / Discard flow as the markdown viewer,
+// through the shared [TextEditorStateMixin] (one SFTP write path, the #1227
+// integrity guard: non-round-trip-safe bytes stay read-only with a banner).
+// State is per-screen (sessionId + entry) — no global viewer state.
 
 import 'dart:async';
 
@@ -21,9 +23,10 @@ import '../services/text_file_fetcher.dart';
 import '../services/viewer_file_actions.dart';
 import 'file_browser_screen.dart';
 import 'file_viewer_actions.dart';
+import 'text_edit_support.dart';
 import 'top_toast.dart';
 
-/// Full-screen read-only preview route for a single remote text [entry] on
+/// Full-screen preview/edit route for a single remote text [entry] on
 /// [sessionId].
 class TextFileViewerScreen extends ConsumerStatefulWidget {
   const TextFileViewerScreen({
@@ -42,10 +45,17 @@ class TextFileViewerScreen extends ConsumerStatefulWidget {
 
 enum _Phase { fetching, ready, error }
 
-class _TextFileViewerScreenState extends ConsumerState<TextFileViewerScreen> {
+class _TextFileViewerScreenState extends ConsumerState<TextFileViewerScreen>
+    with TextEditorStateMixin<TextFileViewerScreen> {
+  @override
+  String get editSessionId => widget.sessionId;
+  @override
+  SftpEntry get editEntry => widget.entry;
+  @override
+  String get editKeyPrefix => 'text-viewer';
+
   _Phase _phase = _Phase.fetching;
   String? _errorMessage;
-  String? _content;
   int _received = 0;
   int? _total;
   bool _started = false;
@@ -61,7 +71,7 @@ class _TextFileViewerScreenState extends ConsumerState<TextFileViewerScreen> {
   Future<void> _fetch() async {
     final fetcher = ref.read(textFileFetcherProvider);
     try {
-      final text = await fetcher.fetch(
+      final loaded = await fetcher.fetchContent(
         widget.sessionId,
         widget.entry,
         onProgress: (received, total) {
@@ -74,7 +84,9 @@ class _TextFileViewerScreenState extends ConsumerState<TextFileViewerScreen> {
       );
       if (!mounted) return;
       setState(() {
-        _content = text;
+        content = loaded.text;
+        readOnlyReason = loaded.readOnlyReason;
+        hasBom = loaded.hasBom;
         _phase = _Phase.ready;
       });
     } catch (e) {
@@ -89,26 +101,31 @@ class _TextFileViewerScreenState extends ConsumerState<TextFileViewerScreen> {
   /// #460: copy the WHOLE file to the clipboard in one tap. Routes through the
   /// hardened labeled-clip helper (#845) and toasts on success.
   Future<void> _copyAll() async {
-    final text = _content;
+    final text = content;
     if (text == null || text.isEmpty) return;
     final ok = await copyToClipboard(text);
     if (ok && mounted) showTopToast(context, 'Copied');
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => wrapEditPop(_buildScaffold());
+
+  Widget _buildScaffold() {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.entry.name, overflow: TextOverflow.ellipsis),
         actions: [
           // #460: one-tap "Copy all" of the whole file (only once loaded).
-          if (_phase == _Phase.ready)
+          if (_phase == _Phase.ready && !editing)
             IconButton(
               key: const Key('text-viewer-copy-all'),
               tooltip: 'Copy all',
               icon: const Icon(Icons.copy_all),
               onPressed: () => unawaited(_copyAll()),
             ),
+          // #1301: Save, shared with the markdown viewer's edit flow.
+          if (_phase == _Phase.ready && editing && editController != null)
+            buildSaveAction(),
           // #1038: Download + Share from any open preview.
           FileViewerActions(
             source: RemoteFileSource(
@@ -116,6 +133,10 @@ class _TextFileViewerScreenState extends ConsumerState<TextFileViewerScreen> {
               entry: widget.entry,
             ),
           ),
+          // #1301: Edit; disabled with a persistent banner when the bytes
+          // would not survive a round-trip (#1227).
+          if (_phase == _Phase.ready)
+            buildEditToggle(const Key('text-edit-toggle')),
           // #855: one-tap return to the terminal (collapses the whole
           // browser/viewer stack), not viewer→browser→…→terminal.
           IconButton(
@@ -137,7 +158,11 @@ class _TextFileViewerScreenState extends ConsumerState<TextFileViewerScreen> {
       case _Phase.error:
         return _ErrorView(message: _errorMessage);
       case _Phase.ready:
-        return _TextContent(text: _content ?? '');
+        if (editing && editController != null) {
+          // Config/code: no IME autocorrect rewriting what was typed.
+          return buildEditField(autocorrect: false);
+        }
+        return withReadOnlyBanner(_TextContent(text: content ?? ''));
     }
   }
 }
