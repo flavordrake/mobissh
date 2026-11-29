@@ -32,6 +32,19 @@ void main() {
       }
     });
 
+    test('matches the #1301 config/data/script extensions', () {
+      for (final e in [
+        'inf', 'cnf', 'cfg', 'conf', 'ini', 'jsonl', 'ndjson', 'json5',
+        'geojson', 'webmanifest', 'tsv', 'psv', 'csv', 'env', 'service',
+        'socket', 'timer', 'desktop', 'rc', 'plist', 'editorconfig', 'npmrc',
+        'nvmrc', 'tf', 'tfvars', 'hcl', 'nix', 'lua', 'vim', 'diff', 'patch',
+        'srt', 'vtt', 'yaml', 'yml', 'toml', 'json',
+      ]) {
+        expect(hasTextExtension('x.$e'), isTrue, reason: e);
+        expect(hasTextExtension('X.${e.toUpperCase()}'), isTrue, reason: e);
+      }
+    });
+
     test('is case-insensitive', () {
       expect(hasTextExtension('A.TXT'), isTrue);
       expect(hasTextExtension('Main.DART'), isTrue);
@@ -99,9 +112,21 @@ void main() {
       }
     });
 
-    test('does not match dotfiles with an inner dot (handled by extension)', () {
-      expect(isExtensionlessTextName('.tmux.conf'), isFalse);
-      expect(isExtensionlessTextName('.env.local'), isFalse);
+    test('matches any dotfile, inner dot or not (#1295, #1301)', () {
+      for (final n in [
+        '.tmux.conf',
+        '.env.local',
+        '.bashrc.bak',
+        '.gitconfig.old',
+        '.config',
+      ]) {
+        expect(isExtensionlessTextName(n), isTrue, reason: n);
+      }
+    });
+
+    test('`.` and `..` are not dotfiles', () {
+      expect(isExtensionlessTextName('.'), isFalse);
+      expect(isExtensionlessTextName('..'), isFalse);
     });
 
     test('does not match unknown bare names', () {
