@@ -57,11 +57,11 @@ describe('approval bridge feature flag (#1251)', () => {
     assert.equal(r.stdout.trim(), '');
   });
 
-  it('MOBISSH_APPROVAL_BRIDGE=1 re-enables the legacy behaviour', () => {
+  it('MOBISSH_APPROVAL_BRIDGE=1 enables the bridge (fail closed when unreachable)', () => {
     const r = runHook(() => ({ MOBISSH_APPROVAL_BRIDGE: '1' }));
     assert.equal(r.status, 0, r.stderr);
-    // Unreachable server + legacy behaviour = the old fail-open allow.
-    assert.match(r.stdout, /"behavior":"allow"/);
+    // Enabled + unreachable server fails closed (no decision), see approval-bridge-fail-closed.test.js.
+    assert.equal(r.stdout.trim(), '');
   });
 
   it('the flag file ~/.claude/mobissh-approval-bridge.enabled re-enables it', () => {
@@ -71,6 +71,6 @@ describe('approval bridge feature flag (#1251)', () => {
       return {};
     });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /"behavior":"allow"/);
+    assert.equal(r.stdout.trim(), '');
   });
 });

@@ -3,10 +3,13 @@
 #
 # For PermissionRequest:
 #   1. Check server for user's default mode (allow/deny)
-#   2. If server unreachable, use the default mode
+#   2. If server unreachable, emit nothing (fail closed, #1251)
 #   3. If server reachable and clients connected, register gate and poll
-#   4. If server reachable but no clients, use default mode immediately
-#   5. On timeout, use default mode
+#   4. If server reachable but no clients, use the server's explicit decision
+#   5. On timeout or any missing/unknown decision, emit nothing
+#
+# Only an explicit `allow` or `deny` is ever emitted; Claude Code asks the user
+# otherwise.
 #
 # For other events: fire-and-forget notification.
 #
@@ -40,9 +43,14 @@ if [[ -z "$BRIDGE_JSON" ]]; then
   exit 0
 fi
 
-# Helper: output a hook decision
+# Helper: output a hook decision. Fail closed (#1251): only an explicit
+# `allow` or `deny` is emitted; anything else prints nothing so Claude Code
+# asks the user.
 emit_decision() {
   local decision="$1"
+  if [[ "$decision" != "allow" && "$decision" != "deny" ]]; then
+    return 0
+  fi
   jq -nc --arg decision "$decision" '{
     hookSpecificOutput: {
       hookEventName: "PermissionRequest",
@@ -60,8 +68,7 @@ if [[ "$EVENT" == "PermissionRequest" ]]; then
   REG=$(curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' \
     -d "$BRIDGE_JSON" \
     "${BRIDGE_URL}/api/approval-gate?hookVersion=2" 2>/dev/null) || {
-    # Server unreachable — emit allow (default safe mode)
-    emit_decision "allow"
+    # Server unreachable: no decision, Claude Code asks the user.
     exit 0
   }
 
@@ -75,26 +82,25 @@ if [[ "$EVENT" == "PermissionRequest" ]]; then
   # Step 3: Got a requestId — poll for user's decision
   REQUEST_ID=$(echo "$REG" | jq -r '.requestId // empty' 2>/dev/null)
   if [[ -z "$REQUEST_ID" ]]; then
-    emit_decision "allow"
     exit 0
   fi
 
-  # Step 4: Poll (2s interval, 115s — shorter than server's 120s to avoid race)
-  DEADLINE=$((SECONDS + 115))
+  # Step 4: Poll (2s interval, 115s — shorter than server's 120s to avoid race).
+  # MOBISSH_BRIDGE_POLL_SECS is a test-only override of the 115s window.
+  DEADLINE=$((SECONDS + ${MOBISSH_BRIDGE_POLL_SECS:-115}))
   while [[ $SECONDS -lt $DEADLINE ]]; do
     sleep 2
     POLL=$(curl -sS --max-time 5 \
       "${BRIDGE_URL}/api/approval-poll?id=${REQUEST_ID}" 2>/dev/null) || continue
     STATUS=$(echo "$POLL" | jq -r '.status // "pending"' 2>/dev/null)
     if [[ "$STATUS" != "pending" ]]; then
-      DECISION=$(echo "$POLL" | jq -r '.decision // "allow"' 2>/dev/null)
+      DECISION=$(echo "$POLL" | jq -r '.decision // empty' 2>/dev/null)
       emit_decision "$DECISION"
       exit 0
     fi
   done
 
-  # Step 5: Timeout — default allow
-  emit_decision "allow"
+  # Step 5: Timeout: no decision, Claude Code asks the user.
 else
   # Fire-and-forget for non-approval events
   curl -sS --max-time 3 -X POST -H 'Content-Type: application/json' \
