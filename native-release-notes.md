@@ -6,6 +6,9 @@ verify". Each bullet: ONE short line, what changed — NOT how to test it. Keep
 internal/test/CI/refactor work OUT. **Update this every release** (gen-apk-install-page.sh
 warns when native/lib has commits newer than this file).
 
+## v0.1.13-dev+210 (2026-11-30): unreachable code removed (release blocker cleared)
+- **Leaner app, smaller attack surface.** The old xterm terminal backend, the unused biometric library (`local_auth`), the legacy JSON profile import and the retired web app's telemetry routes are gone; the feedback routes get per-client rate and size limits. Nothing you use changes: the terminal, profiles, keys, backups and bug reports work as before. (#1261, #1250, #1274) **Device-test:** connect, use tmux and the keyboard, send a bug report.
+
 ## v0.1.13-dev+209 (2026-11-30): tmux control mode removed
 - **The experimental tmux control-mode setting is gone.** It was off by default and is now removed with all its code, which shrinks the attack surface and the connect paths. tmux works as before through the normal terminal, including deep links to a window and pane. If you had the setting turned on, it is ignored. (#1285) **Device-test:** connect, attach tmux, switch windows and use a MobiHarness pane link.
 
