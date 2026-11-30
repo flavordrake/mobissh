@@ -6,6 +6,9 @@ verify". Each bullet: ONE short line, what changed — NOT how to test it. Keep
 internal/test/CI/refactor work OUT. **Update this every release** (gen-apk-install-page.sh
 warns when native/lib has commits newer than this file).
 
+## v0.1.13-dev+209 (2026-11-30): tmux control mode removed
+- **The experimental tmux control-mode setting is gone.** It was off by default and is now removed with all its code, which shrinks the attack surface and the connect paths. tmux works as before through the normal terminal, including deep links to a window and pane. If you had the setting turned on, it is ignored. (#1285) **Device-test:** connect, attach tmux, switch windows and use a MobiHarness pane link.
+
 ## v0.1.13-dev+208 (2026-11-29): edit JSON, CSV, YAML, config files and dotfiles
 - **Every text file in the file browser is now editable**, not just Markdown: JSON, CSV, TSV, YAML, TOML, INI, `.conf`, `.inf`, `.env`, systemd units, Terraform, Lua, diffs, subtitles and more, plus any dotfile (`.env.local`, `.bashrc.bak`). Edit, Save and Discard work as in the Markdown viewer; a file that isn't clean UTF-8 opens read-only with a banner explaining why, so saving can't corrupt it. (#1301) **Device-test:** open a `.json` or `.conf` file over SFTP, edit it, save, and check the change on the host.
 
