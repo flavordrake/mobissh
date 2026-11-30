@@ -117,7 +117,27 @@ void main() {
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 300));
       }
-      final downRows = coalescer!.lastEmittedRows;
+      // #1304: the IME may still be up from a previous test (device state leaks
+      // across tests). Establish the keyboard-DOWN precondition explicitly, then
+      // wait on the observable: no bottom inset and the sent rows stable.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await SystemChannels.textInput.invokeMethod('TextInput.hide');
+      final view = tester.platformDispatcher.views.first;
+      int? lastRows = coalescer!.lastEmittedRows;
+      var stable = 0;
+      for (var i = 0; i < 100 && stable < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+        final rows = coalescer.lastEmittedRows;
+        stable = (view.viewInsets.bottom == 0 && rows == lastRows) ? stable + 1 : 0;
+        lastRows = rows;
+      }
+      expect(view.viewInsets.bottom, 0,
+          reason: 'keyboard-down precondition: IME never went away');
+      expect(stable, 10,
+          reason: 'keyboard-down precondition: grid rows never settled '
+              '(last $lastRows)');
+
+      final downRows = coalescer.lastEmittedRows;
       expect(downRows, isNotNull,
           reason: 'no resize was ever sent — coalescer never emitted');
       debugPrint('KBSIZE922 keyboard-DOWN sent rows: $downRows');
