@@ -17,7 +17,6 @@ import '../services/battery_optimization.dart' show batteryOptAskedPrefKey;
 import '../state/detection_providers.dart' show detectionSettingsPrefKey;
 import '../state/feature_flags_providers.dart' show featureFlagsPrefKey;
 import '../state/keepalive_providers.dart' show keepaliveEnabledPrefKey;
-import '../state/terminal_backend.dart' show terminalBackendPrefKey;
 import '../state/ui_prefs_providers.dart'
     show
         composeBarVisiblePrefKey,
@@ -30,7 +29,6 @@ const List<String> kSettingsSnapshotKeys = <String>[
   fontFamilyPrefKey,
   terminalThemePrefKey,
   composeBarVisiblePrefKey,
-  terminalBackendPrefKey,
   keepaliveEnabledPrefKey,
   batteryOptAskedPrefKey,
   detectionSettingsPrefKey,

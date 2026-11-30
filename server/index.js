@@ -112,8 +112,7 @@ function sseBroadcast(event, data) {
 }
 
 // ─── Bug-report / telemetry ingestion (#997) ─────────────────────────────────
-// Persistence for /api/bug-report, /api/drop-telemetry, /api/gesture-telemetry
-// and /api/native-crash lives in server/feedback-store.js, shared with the
+// Persistence for /api/bug-report and /api/native-crash lives in server/feedback-store.js, shared with the
 // dedicated feedback-service container (server-feedback/). When
 // FEEDBACK_SERVICE_URL is set (docker-compose.prod.yml defaults it to
 // http://mobissh-feedback:8082) the raw body is relayed to that service so the
@@ -181,6 +180,7 @@ async function handleFeedbackUpload(req, res, route = req.url) {
     }
     return;
   }
+  feedbackGuard.recordUploadBytes(Buffer.byteLength(body));
   // Read per-request (not at boot) so tests can toggle it; the deployed value
   // comes from docker-compose.prod.yml env — activating it is an explicit
   // container recreate, never a silent flip.
@@ -199,7 +199,6 @@ async function handleFeedbackUpload(req, res, route = req.url) {
   }
   const reportDir = path.join(__dirname, '..', 'test-results', 'uploads');
   const result = feedbackStore.handleFeedbackRequest(route, body, reportDir);
-  if (result.sse) sseBroadcast(result.sse.event, result.sse.data);
   res.writeHead(result.status, { 'Content-Type': 'application/json' });
   res.end(result.body);
 }
@@ -448,8 +447,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // POST /api/{bug-report,drop-telemetry,gesture-telemetry,native-crash} —
-  // bug-report/telemetry ingestion (#997). Proxied to the dedicated feedback
+  // POST /api/{bug-report,native-crash} — bug-report/crash ingestion (#997). Proxied to the dedicated feedback
   // service when FEEDBACK_SERVICE_URL is set, with fail-open local fallback.
   // Persistence semantics live in server/feedback-store.js.
   if (req.method === 'POST' && feedbackStore.FEEDBACK_ROUTES.includes(req.url)) {
@@ -461,9 +459,17 @@ const server = http.createServer((req, res) => {
   // A browser page cannot hold the feedback key (anything served to it is not a
   // secret), so this same-origin route adds the SERVER's key and runs the normal
   // /api/bug-report pipeline: rate limit + byte cap still apply, and an unset key
-  // still blocks with 503. Rejected: injecting the key into native.html. The
-  // route is exactly as reachable as the install page itself (tailnet only).
+  // still blocks with 503. Rejected: injecting the key into native.html.
+  // #1250: because the server adds the key, the route must prove the caller is
+  // the install page itself, or any web page the owner visits could plant
+  // reports (which agents read) with a cross-site text/plain POST.
   if (req.method === 'POST' && req.url === '/api/install-feedback') {
+    const rej = feedbackGuard.checkSameOriginJson(req);
+    if (rej) {
+      res.writeHead(rej.status, { 'Content-Type': 'application/json' });
+      res.end(rej.body);
+      return;
+    }
     req.headers['x-mobissh-key'] = process.env.MOBISSH_FEEDBACK_KEY || '';
     handleFeedbackUpload(req, res, '/api/bug-report');
     return;
