@@ -51,8 +51,7 @@ finding at its file:line and file real ones with `scripts/gh-file-issue.sh`
 - Tag and release in one step, attaching the stamped APK (and the macOS zip when one was
   built for this version):
   `scripts/gh-ops.sh release native-v{VERSION} --title "native-v{VERSION}" --notes-file F --target {SHIP_SHA} public/mobissh-native-{VERSION}-{TS}.apk`
-- Gap: `gh-ops.sh release` has no `--prerelease` flag, so an rc tag currently produces a
-  full release. Add the flag before cutting an rc rather than calling raw `gh`.
+- An rc tag passes `--prerelease` so GitHub marks it as a prerelease; a final omits it.
 - Close fixed issues with `Fixed in native-v{VERSION} ({SHA})`; leave partially fixed
   ones open with a progress comment.
 

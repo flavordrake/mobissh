@@ -19,7 +19,7 @@
 #   integrate PR_NUM ISSUE_NUM [--merge|--squash|--rebase]  Merge PR, close issue, pull main
 #   delegate  ISSUE_NUM [--label L ...]   Label bot, audit comment, prune stale refs
 #   fetch-issues N1,N2,N3 [--out FILE]   Fetch issue bodies to file (default: $MOBISSH_TMPDIR/fetched-issues.md)
-#   release TAG --title T [--notes-file F] [--target SHA] [ASSET ...]  Create a GitHub release (+ tag) with optional assets
+#   release TAG --title T [--notes-file F] [--target SHA] [--prerelease] [ASSET ...]  Create a GitHub release (+ tag) with optional assets
 #
 # All progress goes to stderr, actionable output to stdout.
 
@@ -454,12 +454,15 @@ case "$CMD" in
     TITLE=""
     NOTES_FILE=""
     TARGET=""
+    PRERELEASE=false
     ASSETS=()
     while [[ $# -gt 0 ]]; do
       case $1 in
         --title) TITLE="$2"; shift 2 ;;
         --notes-file) NOTES_FILE="$2"; shift 2 ;;
         --target) TARGET="$2"; shift 2 ;;
+        # rc tags are GitHub prereleases (docs/VERSIONING.md step 2)
+        --prerelease) PRERELEASE=true; shift ;;
         *) ASSETS+=("$1"); shift ;;
       esac
     done
@@ -472,7 +475,8 @@ case "$CMD" in
       REL_ARGS+=(--generate-notes)
     fi
     [ -n "$TARGET" ] && REL_ARGS+=(--target "$TARGET")
-    echo "Creating release ${TAG} (${TITLE})" >&2
+    $PRERELEASE && REL_ARGS+=(--prerelease)
+    echo "Creating release ${TAG} (${TITLE})$($PRERELEASE && echo ' as prerelease')" >&2
     gh release create "${REL_ARGS[@]}" "${ASSETS[@]+"${ASSETS[@]}"}"
     ;;
 
