@@ -70,7 +70,19 @@ download. Two paths render it, so neither wipes the other:
 
 The server serves `mobissh-native-macos*.zip` + `macos-latest.json` from
 `native-dist/` (`isNativeDistArtifact` in `server/index.js`). The bundle is
-**unsigned**: the page tells the user to right-click → Open past Gatekeeper.
+ad-hoc signed (no Developer ID), and macOS 15+ offers no right-click → Open bypass.
+Install with the one-liner, which the page shows next to the download:
+
+```sh
+curl -fsSL https://mobissh.tailbe5094.ts.net/install-macos.sh | sh
+```
+
+`public/install-macos.sh` fetches `macos-latest.json`, downloads the versioned zip,
+verifies its sha256 (fails closed on mismatch or a missing hash), checks the bundle id,
+and replaces `/Applications/mobissh.app` (or `~/Applications`; never sudo). Gatekeeper
+only assesses files with the `com.apple.quarantine` xattr, which curl does not set; the
+script also clears it on the installed app. It asks before quitting a running copy.
+`MOBISSH_INSTALL_DIR` / `MOBISSH_BASE_URL` override the install root and host for tests.
 
 ## Prerequisites
 

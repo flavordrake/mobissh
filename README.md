@@ -26,7 +26,13 @@ Every feature, with details: [docs/features.md](docs/features.md).
 2. Open it on the phone. Android asks you to allow installs from your browser or file manager the first time.
 3. Tap **New connection**, enter host, user and a password or key, connect, and trust the host key.
 
-Android only for now; it is not on the Play Store. The in-app updater only works against the maintainer's install host, so an APK from GitHub is updated by installing the next release over it.
+On macOS, install the desktop app with one command; it skips the Gatekeeper prompt for the unsigned app by downloading with curl and verifying the build's SHA-256:
+
+```sh
+curl -fsSL https://mobissh.tailbe5094.ts.net/install-macos.sh | sh
+```
+
+The phone app is Android only for now; it is not on the Play Store. The in-app updater only works against the maintainer's install host, so an APK from GitHub is updated by installing the next release over it.
 
 ## Server setup for touch scrolling in tmux
 
