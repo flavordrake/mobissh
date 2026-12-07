@@ -39,6 +39,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mobissh/main.dart' show MobisshApp;
+import 'package:mobissh/diagnostics/connect_trace.dart';
 import 'package:mobissh/services/session_attention_notification.dart';
 import 'package:mobissh/state/link_providers.dart';
 import 'package:mobissh/state/profiles_providers.dart';
@@ -202,7 +203,25 @@ void main() {
       return seen;
     }
 
+    // The router drops a link that arrives while one is in flight (#1279 G1,
+    // `dropped reason=busy`), so each link waits for the previous delivery to
+    // END. Every link here reaches the live-session branch and ends its
+    // delivery with the `client select` trace, logged just before the router
+    // clears `_inFlight`. Bounded; a miss is reported, never padded.
+    int deliveries() => connectLogSnapshot()
+        .where((l) => l.contains('[ui.link] client select'))
+        .length;
+    Future<void> awaitDelivered(int before, String step) async {
+      for (var i = 0; i < 40 && deliveries() <= before; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      expect(deliveries(), greaterThan(before),
+          reason: '$step: the router never finished the delivery');
+      await tester.pump(const Duration(milliseconds: 100)); // _inFlight cleared
+    }
+
     // land: beta, pane 1, by id.
+    var before = deliveries();
     source.controller.add(
         '$_base&tmux=p1242&window=$betaWin&pane=${Uri.encodeComponent(betaPane)}');
     var landed = false;
@@ -215,8 +234,10 @@ void main() {
     expect(dialog, isFalse, reason: 'land: nothing is typed, so no dialog');
     expect(runner.sendNowCount(entry.id), 0, reason: 'land: nothing sent');
     expect(container.read(sessionsProvider).entries.length, 1);
+    await awaitDelivered(before, 'land');
 
     // stale id: notice, nothing moved.
+    before = deliveries();
     source.controller.add('$_base&tmux=p1242&window=@9999');
     final staleNotice = find.text('No window "@9999" in tmux session p1242');
     var sawStale = false;
@@ -227,8 +248,10 @@ void main() {
     expect(sawStale, isTrue, reason: 'stale: no notice shown');
     expect(await _where('p1242'), '$betaWin $betaPane',
         reason: 'stale: the session moved');
+    await awaitDelivered(before, 'stale');
 
     // mismatch: a window id of ANOTHER session, then another session's pane.
+    before = deliveries();
     source.controller.add('$_base&tmux=p1242&window=$qWin');
     final mismatchNotice = find.text('No window "$qWin" in tmux session p1242');
     var sawMismatch = false;
@@ -237,6 +260,8 @@ void main() {
       sawMismatch = mismatchNotice.evaluate().isNotEmpty;
     }
     expect(sawMismatch, isTrue, reason: 'mismatch: no notice shown');
+    await awaitDelivered(before, 'mismatch window');
+    before = deliveries();
     source.controller.add(
         '$_base&tmux=p1242&pane=${Uri.encodeComponent(qPane)}');
     final paneNotice = find.text('No pane "$qPane" in tmux session p1242');
@@ -246,6 +271,7 @@ void main() {
       sawPane = paneNotice.evaluate().isNotEmpty;
     }
     expect(sawPane, isTrue, reason: 'mismatch: no pane notice shown');
+    await awaitDelivered(before, 'mismatch pane');
     expect(await _where('p1242'), '$betaWin $betaPane',
         reason: 'mismatch: p1242 moved');
     expect(await _serverExec("tmux list-clients -F 'K #{session_name}'"),
