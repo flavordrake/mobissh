@@ -36,7 +36,9 @@
 # #1285 removed tmux control mode and its nine cc_* tests (all expect): 90 -> 81.
 # #1261: expect 81 -> 77. disconnected_scroll, terminal_layout_fill,
 # tmux_scrollback and url_copy_navigate pinned the removed xterm.dart backend.
-accepted  | 20260920T155254Z | expect=77 | known-red=10 | elsewhere=1
+# Release-candidate device run (tasks/buqy94sbs.output): attention_notification_post
+# recovered (#1188), promoted known-red -> expect: expect 77 -> 78, known-red 10 -> 9.
+accepted  | 20260920T155254Z | expect=78 | known-red=9 | elsewhere=1
 
 # --- not this suite's to run ------------------------------------------------
 # Cross-checked against the test's own `// Runner:` header: a test declares its
@@ -45,10 +47,9 @@ accepted  | 20260920T155254Z | expect=77 | known-red=10 | elsewhere=1
 # unresolvable, so it was a permanent fake red.
 elsewhere | desktop_smoke_test.dart | scripts/desktop-smoke.sh
 
-# --- known red, each with the issue that owns it (10) -----------------------
-# G7 REAL PRODUCT BUGS (3) — these stay red until the product is fixed. Do NOT
+# --- known red, each with the issue that owns it (9) -----------------------
+# G7 REAL PRODUCT BUGS (2) — these stay red until the product is fixed. Do NOT
 # reclassify one to make a number look better; the baseline attributed them.
-known-red | attention_notification_post_test.dart | #1188 | OSC 9 lands inside #851's 1500ms reconnect-replay window, so the attention post is suppressed
 known-red | sftp_favorites_test.dart | #948 | regression guard for an open bug: reopening favorites while the cwd IS the favorite renders favorites-empty
 known-red | golden_flow_tui_test.dart | #1200 | the gutter long-press-drag produces no Clipboard.setData at all; mechanism undetermined
 # G4 STALE (3) — assert the fork's BAKED highlight background, which #1074 removed
@@ -71,6 +72,7 @@ known-red | wrap_join_copy_test.dart | #1101 | G6b: anchors the gutter band at 5
 expect    | active_session_reconnect_test.dart
 expect    | attention_host_suppression_test.dart
 expect    | attention_signal_measurement_test.dart
+expect    | attention_notification_post_test.dart
 expect    | background_snapshot_gate_test.dart
 # #1259: new, not yet device-run (fleet emulator down at authoring).
 expect    | backup_v2_roundtrip_test.dart

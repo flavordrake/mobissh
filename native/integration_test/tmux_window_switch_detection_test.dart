@@ -15,6 +15,7 @@
 
 import 'dart:convert';
 
+import 'package:dartssh2/dartssh2.dart';
 import 'package:flterm/flterm.dart' hide Key;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
@@ -28,6 +29,21 @@ import 'package:mobissh/state/sessions.dart';
 import 'package:mobissh/ui/ghostty_terminal_view.dart';
 
 import 'support/connect_helpers.dart';
+
+/// Control channel: one throwaway exec connection to test-sshd (a container,
+/// not fd-dev), never the PTY under test.
+Future<String> _serverExec(String cmd) async {
+  final c = SSHClient(
+    await SSHSocket.connect('127.0.0.1', 2222),
+    username: 'testuser',
+    onPasswordRequest: () => 'testpass',
+  );
+  try {
+    return utf8.decode(await c.run(cmd)).trim();
+  } finally {
+    c.close();
+  }
+}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -93,12 +109,42 @@ void main() {
           entry.proxy.sendInput(Uint8List.fromList(utf8.encode(cmd)));
 
       // tmux mouse on (the owner env: detection runs on the alt screen only with
-      // mouse tracking — #834).
-      send('tmux kill-server 2>/dev/null; tmux set -g mouse on \\; new -s ws\n');
-      for (var i = 0; i < 40; i++) {
+      // mouse tracking — #834). The old flake typed `kill-server; set mouse on
+      // \; new -s ws` blind into a shell that had only printed its banner and
+      // re-sent `set mouse on` on a timer, so mouse-on raced the shell, the
+      // dying old server and the attach. Each step now waits on its own
+      // observable: the old server is gone (exec), the shell answers, our
+      // client is attached to ws (exec), then mouse goes on over exec and the
+      // terminal reports the tracking mode.
+      await _serverExec('tmux kill-server 2>/dev/null; true');
+      var shellUp = false;
+      for (var attempt = 0; attempt < 6 && !shellUp; attempt++) {
+        final from = out.length;
+        // Only the shell's evaluation prints 42 (the echo reads `$((6*7))`).
+        send('echo R=\$((6*7))=\n');
+        for (var i = 0; i < 6 && !shellUp; i++) {
+          await tester.pump(const Duration(milliseconds: 500));
+          shellUp = utf8
+              .decode(out.sublist(from), allowMalformed: true)
+              .contains('R=42=');
+        }
+      }
+      expect(shellUp, isTrue, reason: 'the PTY shell never answered');
+
+      send('tmux new -s ws\n');
+      var attached = false;
+      for (var i = 0; i < 30 && !attached; i++) {
         await tester.pump(const Duration(milliseconds: 500));
+        attached = (await _serverExec(
+                "tmux list-clients -F 'K #{session_name}' 2>/dev/null; true"))
+            .contains('K ws');
+      }
+      expect(attached, isTrue, reason: 'tmux session ws never came up');
+
+      await _serverExec('tmux set -g mouse on');
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
         if (controller.mouseTracking != MouseTracking.none) break;
-        if (i % 8 == 7) send('tmux set -g mouse on\n');
       }
       expect(controller.mouseTracking, isNot(MouseTracking.none),
           reason: 'tmux mouse mode never engaged');
