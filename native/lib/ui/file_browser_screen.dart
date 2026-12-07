@@ -1577,14 +1577,29 @@ class _EntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Dotfile style (#1295): dimmed theme colour (onSurfaceVariant, the M3
+    // muted-but-AA text role) + gear for files; dot-directories keep a folder
+    // glyph (outlined, so it reads as folder yet distinct from regular ones).
+    final dot = entry.name.startsWith('.') &&
+        entry.name != '.' &&
+        entry.name != '..';
+    final dim = dot ? Theme.of(context).colorScheme.onSurfaceVariant : null;
     final icon = entry.isDirectory
-        ? Icons.folder
-        : (entry.isSymlink ? Icons.link : Icons.insert_drive_file_outlined);
+        ? (dot ? Icons.folder_outlined : Icons.folder)
+        : (entry.isSymlink
+              ? Icons.link
+              : (dot
+                    ? Icons.settings_outlined
+                    : Icons.insert_drive_file_outlined));
     final subtitle = _subtitle();
     return ListTile(
       key: Key('file-entry-${entry.name}'),
-      leading: Icon(icon),
-      title: Text(entry.name, overflow: TextOverflow.ellipsis),
+      leading: Icon(icon, color: dim),
+      title: Text(
+        entry.name,
+        overflow: TextOverflow.ellipsis,
+        style: dim == null ? null : TextStyle(color: dim),
+      ),
       subtitle: subtitle == null ? null : Text(subtitle),
       trailing: entry.isDirectory ? const Icon(Icons.chevron_right) : null,
       selected: highlighted,
