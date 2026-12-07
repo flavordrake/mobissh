@@ -6,6 +6,13 @@ verify". Each bullet: ONE short line, what changed — NOT how to test it. Keep
 internal/test/CI/refactor work OUT. **Update this every release** (gen-apk-install-page.sh
 warns when native/lib has commits newer than this file).
 
+## v0.1.13-rc.1+211 (2026-12-07): release candidate 1 for 0.1.13
+- **Release candidate for 0.1.13.** Everything since 0.1.12 (deep links to an exact tmux pane, ssh:// and sftp:// links, editable text files, control mode removed, unreachable code removed), plus:
+- **Dotfiles look distinct** in the file browser: dimmer names and a gear icon; dot-folders get an outlined folder. (#1295)
+- **Server hardening:** the retired approval-bridge routes are removed from the server after the release security audit (#1307).
+- **Mac:** a one-line installer (`curl -fsSL https://mobissh.tailbe5094.ts.net/install-macos.sh | sh`) skips the security prompt. The Mac build of this release follows when the fleet token fix lands.
+- **Acceptance:** install it, connect, use tmux and links, edit a file over SFTP, send a bug report. If it all works, this becomes the final 0.1.13.
+
 ## v0.1.13-dev+210 (2026-11-30): unreachable code removed (release blocker cleared)
 - **Leaner app, smaller attack surface.** The old xterm terminal backend, the unused biometric library (`local_auth`), the legacy JSON profile import and the retired web app's telemetry routes are gone; the feedback routes get per-client rate and size limits. Nothing you use changes: the terminal, profiles, keys, backups and bug reports work as before. (#1261, #1250, #1274) **Device-test:** connect, use tmux and the keyboard, send a bug report.
 
