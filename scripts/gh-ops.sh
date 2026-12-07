@@ -285,7 +285,7 @@ case "$CMD" in
         echo "BLOCKED (#589): PR #${PR_NUM} changes integration-sensitive code" >&2
         echo "  (session/connect/reconnect/SFTP/IPC). The fast gate does NOT cover it." >&2
         echo "  Run the on-emulator suite, then re-integrate with the verified flag:" >&2
-        echo "    scripts/native-fast-gate.sh --with-integration" >&2
+        echo "    scripts/native-fast-gate.sh, then scripts/integration-chunked.sh (AGENTS.md device tier)" >&2
         echo "    scripts/gh-ops.sh integrate ${PR_NUM} ${ISSUE_NUM} --integration-verified" >&2
         exit 1
       fi

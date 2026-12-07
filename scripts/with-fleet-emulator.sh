@@ -26,7 +26,16 @@
 #   EMU_LEASE_MAXHOLD  seconds before the lease auto-releases (default 7200 — the
 #                      full 82-test suite runs ~80min; the lease is released the
 #                      moment the command exits, so a long hold costs nothing)
+#   EMU_LEASE_MARGIN   seconds before MAXHOLD at which the command is killed
+#                      (default min(120, MAXHOLD/10), at least 0) — #1313
+#   EMU_KILL_AFTER     grace between TERM and KILL on that timeout (default 10)
 #   EMU_REPO           repo path on the emulator LXC (default /opt/android-emulator)
+#
+# NEVER OUTLIVES THE LEASE (#1313): the command runs in its OWN process group under
+# `timeout` set EMU_LEASE_MARGIN below EMU_LEASE_MAXHOLD. On timeout or exit the whole
+# group (adb clients, test drivers, anything it spawned) is killed BEFORE the lease is
+# released. A timed-out run prints NOT VALIDATED and exits 3, never a pass. Do not put
+# build/unit work inside the lease: build first, lease only the device steps.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,6 +47,12 @@ EMU_ADB_ENDPOINT="${EMU_ADB_ENDPOINT:-android-emulator.tailbe5094.ts.net:5556}"
 EMU_LEASE_WAIT="${EMU_LEASE_WAIT:-900}"
 EMU_LEASE_MAXHOLD="${EMU_LEASE_MAXHOLD:-7200}"
 EMU_REPO="${EMU_REPO:-/opt/android-emulator}"
+EMU_KILL_AFTER="${EMU_KILL_AFTER:-10}"
+default_margin=$(( EMU_LEASE_MAXHOLD / 10 ))
+(( default_margin > 120 )) && default_margin=120
+EMU_LEASE_MARGIN="${EMU_LEASE_MARGIN:-$default_margin}"
+run_limit=$(( EMU_LEASE_MAXHOLD - EMU_LEASE_MARGIN ))
+(( run_limit >= 1 )) || run_limit=1
 LEASE="${EMU_LEASE:-/var/lib/android-emulator/lease}"
 
 [[ "${1:-}" == "--" ]] && shift
@@ -76,7 +91,18 @@ remote_cmd="RELAYGENT_CAPTOKEN=${captoken} flock -w ${EMU_LEASE_WAIT} -x ${LEASE
 ssh -tt -o BatchMode=yes "$EMU_LEASE_HOST" "$remote_cmd" > "$sentinel" 2>/dev/null &
 ssh_pid=$!
 
+cmd_pid=""
+# Kill everything the command started (its process group) — used on every exit path
+# BEFORE the ssh holder is killed, which is what releases the lease.
+kill_command_group() {
+  [[ -n "$cmd_pid" ]] || return 0
+  if kill -KILL -- "-${cmd_pid}" 2>/dev/null; then
+    log "killed leftover processes of the command's process group ${cmd_pid}"
+  fi
+}
+
 cleanup() {
+  kill_command_group
   if kill -0 "$ssh_pid" 2>/dev/null; then
     kill "$ssh_pid" 2>/dev/null || true
   fi
@@ -146,16 +172,21 @@ export ADB_MODE=connect
 export EMU_ADBD_ENDPOINT="$EMU_ADB_ENDPOINT"
 
 hold_start=$(date +%s)
+# Own session + process group (setsid), bounded by timeout: the group id is cmd_pid.
 set +e
-"$@"
+setsid timeout --kill-after="$EMU_KILL_AFTER" "$run_limit" "$@" <&0 &
+cmd_pid=$!
+wait "$cmd_pid"
 rc=$?
 set -e
 held=$(( $(date +%s) - hold_start ))
-# The remote `sleep MAXHOLD` is the hold: when it ends the flock drops and the
-# device idle-stops under a still-running command. Every test after that fails
-# "no online device" — device LOSS, not a regression (PR C suite, 2026-09-12).
-if (( held >= EMU_LEASE_MAXHOLD )); then
-  err "LEASE EXPIRED MID-RUN: command ran ${held}s >= EMU_LEASE_MAXHOLD=${EMU_LEASE_MAXHOLD}s — results after expiry are device loss, rerun with a longer EMU_LEASE_MAXHOLD"
+kill_command_group
+cmd_pid=""
+timed_out=0
+if (( rc == 124 || rc == 137 )) && (( held >= run_limit )); then
+  timed_out=1
+  err "NOT VALIDATED: command ran past ${run_limit}s (EMU_LEASE_MAXHOLD=${EMU_LEASE_MAXHOLD}s minus ${EMU_LEASE_MARGIN}s margin) and was killed with its process group before the lease was released; results are void, rerun in smaller chunks (scripts/integration-chunked.sh)"
 fi
 log "command exited rc=${rc} after ${held}s — releasing lease"
+if (( timed_out )); then exit 3; fi
 exit "$rc"

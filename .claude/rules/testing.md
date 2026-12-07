@@ -11,8 +11,9 @@ paths:
 ```
 scripts/native-fast-gate.sh   # gate 0 rule tests + infra tests + analyze + flutter unit
 ```
-Add `--with-integration` for the on-emulator tier (see the contract below), and
-lease a device with `scripts/with-fleet-emulator.sh` to run it.
+The on-emulator tier (see the contract below) is `scripts/native-fast-gate.sh`, then
+`scripts/integration-chunked.sh` (build first, no lease; then one short lease per chunk).
+Never wrap the fast gate or a build in `scripts/with-fleet-emulator.sh` (#1313).
 
 ## Infrastructure tests (`test/infra/`, node:test)
 The non-Flutter infrastructure — `server/feedback-guard.js`, the feedback store's
@@ -37,8 +38,15 @@ The native app is the product; this is its gate.
   `flutter test --exclude-tags integration`. It CANNOT boot an emulator, so it runs
   only headless unit + widget tests. This is necessary but NOT sufficient.
   It is also what CI runs (`.github/workflows/ci.yml`).
-- **Integration suite (merge/release gate):** `scripts/native-integration-suite.sh`
-  (or `native-fast-gate.sh --with-integration`) runs the FULL `native/integration_test/`
+- **Integration suite (merge/release gate):** `scripts/integration-chunked.sh` runs
+  the suite in chunks of 15 tests, each under its own `with-fleet-emulator.sh` lease
+  (about 45 min at most, #1313), builds first with `scripts/integration-prebuild.sh`
+  outside any lease, and merges the chunks into the verdict below; it stops NOT
+  VALIDATED if a chunk's lease cannot be acquired. `scripts/native-integration-suite.sh`
+  is the single-lease runner it is equivalent to (use it only with a local emulator).
+  `with-fleet-emulator.sh` runs the command in its own process group under a timeout
+  below `EMU_LEASE_MAXHOLD` and kills the group before releasing the lease; a timed-out
+  run is NOT VALIDATED. The suite runs the FULL `native/integration_test/`
   suite on a booted emulator through the socat+adb-reverse bridge. These are the
   byte-flow / state-machine / lifecycle tests the fast gate EXCLUDES.
 - **The rule:** any change touching the session **state machine, connect/auth,

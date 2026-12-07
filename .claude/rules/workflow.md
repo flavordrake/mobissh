@@ -42,6 +42,8 @@ or skipped tests, no new test files.
 - Integration-sensitive PRs (`scripts/integration-required.sh` decides) are refused by
   `scripts/gh-ops.sh integrate` until the `device` gate in `AGENTS.md` ran green against
   the baseline; then re-run with `--integration-verified`. Never pass the flag otherwise.
+- Run the `device` gate step by step: `scripts/native-fast-gate.sh` and the build outside any
+  lease, then `scripts/integration-chunked.sh` (a lease per chunk, none held across builds, #1313).
 - `device`-labelled issues never merge on unit-gate results alone.
 - Final acceptance after all merges: the `device` gate once. Read the suite verdict (an
   expected-pass failing fails the run; a known-red passing also fails it: promote it and

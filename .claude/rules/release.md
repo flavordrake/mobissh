@@ -28,8 +28,8 @@ unreachable-code cleanup): "defer for next tag but warn me before I try and skip
 
 ## Validate
 
-The `ship` and `device` gates in `AGENTS.md`: the fast gate, then the integration suite
-on a leased emulator against `native/integration_test/BASELINE.manifest`. A missing
+The `ship` and `device` gates in `AGENTS.md`: the fast gate and the APK build with no
+lease, then the integration suite in chunked leases (`scripts/integration-chunked.sh`) against `native/integration_test/BASELINE.manifest`. A missing
 emulator reports NOT VALIDATED, which is not a pass. Device-labelled work also needs
 the owner's hardware validation for a final.
 
