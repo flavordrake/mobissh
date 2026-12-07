@@ -66,7 +66,7 @@ differ.
   - `diagnostics/`: paint/frame stats, byte/gesture/connect traces, feedback bundle, crash reporter
 - `native/third_party/flterm/`: vendored terminal widget fork; rendering goes through libghostty via FFI
 - `native/test/`: headless unit and widget tests (fast gate); `native/integration_test/`: on-emulator tests
-- `server/index.js`: Node.js on port 8081 (install page, artifacts, bug-report relay, approval bridge); it carries no SSH traffic
+- `server/index.js`: Node.js on port 8081 (install page, artifacts, bug-report relay); it carries no SSH traffic
 - `server-feedback/`: the feedback service the server relays to
 - `test/infra/`: node:test coverage of the non-Flutter infrastructure
 

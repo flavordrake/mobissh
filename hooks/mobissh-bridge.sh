@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Claude Code hook: MobiSSH approval bridge.
+# NOTE: the server routes were removed in #1307, so this hook now always emits nothing.
 #
 # For PermissionRequest:
 #   1. Check server for user's default mode (allow/deny)

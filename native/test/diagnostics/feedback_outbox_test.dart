@@ -216,15 +216,18 @@ void main() {
   group('discard during an in-flight upload (#1271)', () {
     late Completer<FeedbackPostOutcome> gate;
     late int posts;
+    late Completer<void> posted;
     late FeedbackOutbox ob;
 
     setUp(() {
       gate = Completer<FeedbackPostOutcome>();
       posts = 0;
+      posted = Completer<void>();
       ob = FeedbackOutbox(
         dir: () async => Directory('${root.path}/outbox'),
         poster: (body) {
           posts++;
+          if (!posted.isCompleted) posted.complete();
           return gate.future;
         },
         now: () => clock,
@@ -234,9 +237,11 @@ void main() {
     Future<String> startUpload(Future<OutboxSubmitResult> Function() go) async {
       final pending = go();
       // Wait until the POST is actually in flight (.sending on disk).
-      for (var i = 0; i < 200 && posts == 0; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-      }
+      // Awaits the poster being called (bounded), not a fixed polling window.
+      await posted.future.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => fail('the upload never started'),
+      );
       expect(posts, 1, reason: 'the upload never started');
       final sending = names().single;
       expect(sending, endsWith('.sending'));
