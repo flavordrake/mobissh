@@ -10,7 +10,8 @@ Key scripts (check `ls scripts/` before writing inline commands):
 - `container-ctl.sh` -- production Docker container lifecycle
 - `native-fast-gate.sh` -- the gate (rule tests, infra tests, analyze, flutter test)
 - `test-infra.sh` -- the node:test infrastructure suite (`test/infra/`)
-- `native-integration-suite.sh` -- on-emulator tests
+- `native-integration-suite.sh` -- on-emulator tests, single lease
+- `integration-chunked.sh` / `integration-prebuild.sh` -- the device tier: build with no lease, then one lease per chunk (#1313)
 - `gh-file-issue.sh` / `gh-ops.sh` -- GitHub operations
 - `integrate-gate.sh` -- bot PR validation
 - `delegate-*.sh` -- delegation

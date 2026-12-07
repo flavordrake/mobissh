@@ -36,13 +36,16 @@ differ.
 
 ## Gates
 - fast: scripts/native-fast-gate.sh
-- full: scripts/native-fast-gate.sh && scripts/with-fleet-emulator.sh -- scripts/terminal-flow-gate.sh
+- full: scripts/native-fast-gate.sh && scripts/integration-prebuild.sh && scripts/with-fleet-emulator.sh -- scripts/terminal-flow-gate.sh
+  - needs: build BEFORE the lease (#1313): the fast gate and the APK build run first, outside any lease; the lease covers only the terminal-flow device step
   - needs: the terminal-flow step only where the terminal view, gesture routing, selection/gutter, the copy path, detection/anchors or `native/third_party/flterm/` changed; elsewhere `full` is the fast gate
   - needs: a fleet emulator lease (the step boots the leased device)
-- device: scripts/with-fleet-emulator.sh -- scripts/native-fast-gate.sh --with-integration
+- device: scripts/native-fast-gate.sh && scripts/integration-chunked.sh
+  - needs: no lease around the whole command (#1313): the fast gate and `scripts/integration-prebuild.sh` run first with no lease; `scripts/integration-chunked.sh` then takes one `scripts/with-fleet-emulator.sh` lease per chunk of 15 tests (about 45 min at most), releasing between chunks, and stops NOT VALIDATED if a lease cannot be had
+  - needs: run each step as its own Bash call (`scripts/native-fast-gate.sh`, then `scripts/integration-chunked.sh`); `native-fast-gate.sh --with-integration` refuses to run inside a lease
   - needs: a fleet emulator lease; the suite enforces `native/integration_test/BASELINE.manifest` (`.claude/rules/testing.md`)
   - needs: required before merge when `scripts/integration-required.sh --stdin` exits 0 for the PR's file list; `scripts/gh-ops.sh integrate` refuses those PRs until re-run with `--integration-verified`
-  - args: a subset instead of the whole suite: `scripts/with-fleet-emulator.sh -- scripts/integration-subset.sh integration_test/<name>_test.dart ...`
+  - args: a subset instead of the whole suite (one short lease): `scripts/with-fleet-emulator.sh -- scripts/integration-subset.sh integration_test/<name>_test.dart ...`
 - ship: scripts/ship-native.sh --message-file F
   - args: F, the commit message file (write it with the Write tool)
   - needs: refuses on doc drift (`scripts/doc-drift.sh --block`)

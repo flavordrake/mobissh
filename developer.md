@@ -135,7 +135,7 @@ Then run a debug `scripts/flutter-cmd.sh --in native build apk --debug`. The `he
 |---|---|---|
 | Fast gate (every commit, and CI) | `scripts/native-fast-gate.sh` | gate 0: version, disk-reclaim and integration-wiring rules, `scripts/test-infra.sh` (`test/infra/` and `server-feedback/test.js` on node:test), `scripts/doc-drift.sh --warn`; then `flutter analyze` and the headless Flutter suite. `--with-acceptance` adds `scripts/native-acceptance.sh` (install and first run on an emulator) |
 | Terminal flow | `scripts/terminal-flow-gate.sh` | the two end-to-end terminal flows; required for terminal view, gesture, gutter, copy, detection or flterm changes |
-| On-device suite | `scripts/with-fleet-emulator.sh -- scripts/native-integration-suite.sh` | connect/auth, reconnect, SFTP, IPC and lifecycle, judged against `native/integration_test/BASELINE.manifest` |
+| On-device suite | `scripts/integration-chunked.sh` (build first with no lease, then one `with-fleet-emulator.sh` lease per 15-test chunk) | connect/auth, reconnect, SFTP, IPC and lifecycle, judged against `native/integration_test/BASELINE.manifest` |
 | Subset | `scripts/integration-subset.sh` | named integration tests over one bridge |
 | Coverage | `scripts/coverage-report.sh` | `scripts/native-coverage.sh` plus `scripts/lcov-summary.sh` |
 | Device | real hardware | gestures, keyboard, lifecycle; required before merging mobile UX |

@@ -44,6 +44,16 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# #1313: the fast gate (buildbox queue, analyze, unit tests) must never run INSIDE the
+# shared emulator lease: the device sits idle and the hold overruns MAXHOLD.
+if [[ "$WITH_INTEGRATION" -eq 1 || "$WITH_ACCEPTANCE" -eq 1 ]] \
+   && [[ -n "${EMU_ADBD_ENDPOINT:-}" && "${EMU_ENSURE:-1}" == "0" ]]; then
+  echo "! native-fast-gate: refusing to run inside an emulator lease (#1313)." >&2
+  echo "  Run the fast gate and scripts/integration-prebuild.sh FIRST, then lease only the" >&2
+  echo "  device steps: scripts/integration-chunked.sh (see AGENTS.md device tier)." >&2
+  exit 2
+fi
+
 NATIVE_DIR="${REPO_ROOT}/native"
 TOTAL_GATES=$(( 2 + WITH_ACCEPTANCE + WITH_INTEGRATION ))
 
