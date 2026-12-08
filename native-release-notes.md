@@ -6,6 +6,9 @@ verify". Each bullet: ONE short line, what changed — NOT how to test it. Keep
 internal/test/CI/refactor work OUT. **Update this every release** (gen-apk-install-page.sh
 warns when native/lib has commits newer than this file).
 
+## v0.1.13+212 (2026-12-08): MobiSSH 0.1.13
+- **Final release.** Release candidate 1 (+211) passed the owner's phone test unchanged; this is its promotion build (same code, version string 0.1.13). Everything below in rc.1 is in it.
+
 ## v0.1.13-rc.1+211 (2026-12-07): release candidate 1 for 0.1.13
 - **Release candidate for 0.1.13.** Everything since 0.1.12 (deep links to an exact tmux pane, ssh:// and sftp:// links, editable text files, control mode removed, unreachable code removed), plus:
 - **Dotfiles look distinct** in the file browser: dimmer names and a gear icon; dot-folders get an outlined folder. (#1295)
