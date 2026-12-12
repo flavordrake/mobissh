@@ -6,6 +6,10 @@ verify". Each bullet: ONE short line, what changed — NOT how to test it. Keep
 internal/test/CI/refactor work OUT. **Update this every release** (gen-apk-install-page.sh
 warns when native/lib has commits newer than this file).
 
+## v0.1.14-dev+213 (2026-12-12): backups restore jump hosts again
+- **Restoring a backup now keeps each profile's jump host and its chosen link browser.** Both were silently dropped on restore before. (#1319) **Device-test:** export a backup, restore it, and check that a jump-host profile still connects through its jump host.
+- Groundwork for iPhone (no change on Android): backup import and export use the iPhone Files picker and share sheet, in-app updates are off on iPhone, and tmux is re-attached when you return to the app.
+
 ## v0.1.13+212 (2026-12-08): MobiSSH 0.1.13
 - **Final release.** Release candidate 1 (+211) passed the owner's phone test unchanged; this is its promotion build (same code, version string 0.1.13). Everything below in rc.1 is in it.
 
