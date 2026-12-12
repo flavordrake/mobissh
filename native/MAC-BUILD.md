@@ -56,6 +56,14 @@ scripts/publish-native-macos.sh --from ~/mobissh-native-dist/mobissh-native-maco
   --version 0.1.10+NN --stamp 20260713T… --commit <hash> --sha256 <hex>
 ```
 
+## iOS simulator check (#1317)
+
+`scripts/ios-check.sh` builds the app for the iOS Simulator on the Mac (debug,
+unsigned) and runs `connect_smoke_test.dart` there. Same hub token model as above,
+one token per remote call. Steps, results and what was verified:
+`scripts/mac/README.md`. It never builds an installable iOS app; device builds stay
+out of scope.
+
 ## How it lands on native.html
 
 `macos-latest.json` (in `native-dist/`) is the **source of truth** for the macOS
