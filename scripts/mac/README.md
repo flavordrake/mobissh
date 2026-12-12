@@ -65,8 +65,34 @@ Debug loop helpers: `sim-ctl.sh shot <label>` (PNG under
 `test-results/simulator-shots/`, path on stdout) and `sim-ctl.sh log [minutes]`
 (unified log filtered to the Runner process, path on stdout).
 
-## Honest status
+## Driving it from fd-dev: `scripts/ios-check.sh` (#1317)
 
-These scripts have never executed on a Mac (none is enrolled yet). They are
-validated by `bash -n` only; expect first-contact fixes (simctl output parsing,
-runtime naming) on the first real run.
+The whole iOS simulator loop in one command, over the hub capability (one
+`hub acquire host@matts-macbook-air mac-build` token per remote call, retried once;
+a rejection is logged to `token-events.log` with UTC time and the `hub` path, then
+the run stops):
+
+```
+scripts/ios-check.sh               # sync, flutter build ios --simulator, sim-ctl ensure, connect_smoke_test
+scripts/ios-check.sh --build-only  # stop after the build
+```
+
+It rsyncs the tree to `/Users/mf/code/mobissh-ios-check` (`MAC_REPO` overrides; a
+sibling of the macOS build's checkout so `git pull --ff-only` there stays clean),
+starts `scripts/testsshd-tailnet-bridge.sh` on fd-dev (no token held), then runs
+`sim-ctl.sh ensure` and `mac-connect-test.sh ... --target ios` on the Mac. Results
+land in the git-ignored `test-history/ios-check/<timestamp>/` (`summary.txt`,
+`sync.log`, `build.log`, `test-remote.log`, `token-events.log`).
+
+## Verified status (2026-12-12, first run on a Mac)
+
+- `flutter build ios --simulator --debug` succeeds at the committed deployment
+  target 13.0 (CocoaPods, the libghostty simulator slice and all plugins built;
+  no change to the target needed).
+- `sim-ctl.sh ensure` created and booted `MobiSSH-iPhone`; no parsing fixes needed.
+- `mac-connect-test.sh integration_test/connect_smoke_test.dart --target ios`
+  passes through the socat + tailnet bridge hop.
+- The only first-contact fix was the ssh keepalive in `ios-check.sh`: a silent
+  multi-minute build dropped the idle connection (`client_loop: send disconnect:
+  Broken pipe`), so remote calls use `ServerAliveInterval=15`.
+- Not verified: device builds, signing, release/archive builds, any other test.
