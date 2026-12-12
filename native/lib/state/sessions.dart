@@ -26,6 +26,7 @@ import 'package:xterm/xterm.dart';
 
 import '../diagnostics/connect_trace.dart';
 import '../services/link_verb.dart';
+import '../platform/desktop.dart';
 import '../ssh/jump_host.dart';
 import '../ssh/ssh_connect_params.dart';
 import '../ssh/ssh_session.dart';
@@ -610,7 +611,18 @@ class SessionsNotifier extends Notifier<SessionsState> {
 /// ids have already fired in [_fired]; a fired id never fires again for the
 /// life of the runner, regardless of how many shell-ready ticks arrive.
 class InitialCommandRunner {
-  InitialCommandRunner();
+  /// [reattachOnReconnect] (#1317 I1, iOS): the app is suspended in the
+  /// background, the socket dies, and a resume reconnect opens a FRESH login
+  /// shell that is no longer inside tmux. When true, a tmux attach this runner
+  /// sent (profile initial command or link verb) is re-sent on every later
+  /// shell-ready for that session. Off elsewhere: Android keeps the task
+  /// isolate's connection alive, so behaviour there is unchanged.
+  InitialCommandRunner({this.reattachOnReconnect = false});
+
+  final bool reattachOnReconnect;
+
+  /// Live re-attach listeners, keyed by session id (see [_rememberAttach]).
+  final Map<String, StreamSubscription<void>> _reattachSubs = {};
 
   /// Session ids whose initial command has already been sent. Keyed by the
   /// full session id (`host:port:user:createdAtMs`) so two distinct connects
@@ -673,6 +685,7 @@ class InitialCommandRunner {
       // can't re-trigger.
       sub.cancel();
       _subs[sessionId]?.remove(sub);
+      _rememberAttach(sessionId, proxy, cmd);
       onSent?.call();
     });
     _subs.putIfAbsent(sessionId, () => []).add(sub);
@@ -683,6 +696,7 @@ class InitialCommandRunner {
   /// connect that never reached shell-ready would leave the profile's
   /// `initialCommand` arm behind and a later shell-ready would run both.
   void cancel(String sessionId) {
+    _reattachSubs.remove(sessionId)?.cancel();
     final subs = _subs.remove(sessionId);
     if (subs == null) return;
     for (final s in subs) {
@@ -707,7 +721,25 @@ class InitialCommandRunner {
     _sendNowCounts[sessionId] = sendNowCount(sessionId) + 1;
     ctrace('ui.initcmd', 'sendNow link verb for sid=$sessionId');
     proxy.sendInput(Uint8List.fromList(utf8.encode('${command.commandLine}\n')));
-    if (command is TmuxAttach) markTmuxAttached(sessionId, command.name, proxy);
+    if (command is TmuxAttach) {
+      markTmuxAttached(sessionId, command.name, proxy);
+      _rememberAttach(sessionId, proxy, command.commandLine);
+    }
+  }
+
+  /// A tmux-attach command that was just sent; re-send it on each LATER
+  /// shell-ready (a reconnect re-opened the shell) when [reattachOnReconnect].
+  /// A command that is not a tmux attach is never repeated.
+  void _rememberAttach(String sessionId, SshSessionProxy proxy, String cmd) {
+    if (!reattachOnReconnect || !isTmuxAttachCommand(cmd)) return;
+    _reattachSubs.remove(sessionId)?.cancel();
+    // Added while the current shell-ready is being delivered: a broadcast
+    // stream does not deliver that in-flight event to it, so it only sees
+    // the NEXT (reconnect) one.
+    _reattachSubs[sessionId] = proxy.shellReady.listen((_) {
+      ctrace('ui.initcmd', 're-attaching tmux after reconnect sid=$sessionId');
+      proxy.sendInput(Uint8List.fromList(utf8.encode('$cmd\n')));
+    });
   }
 
   /// #1211: the tmux session a link verb attached [sessionId]'s CURRENT shell
@@ -738,6 +770,10 @@ class InitialCommandRunner {
   /// Cancel any still-armed listeners. Fired runners have already self-
   /// cancelled; this cleans up sessions whose shell never opened.
   void dispose() {
+    for (final s in _reattachSubs.values) {
+      s.cancel();
+    }
+    _reattachSubs.clear();
     for (final s in _tmuxAttachedSubs.values) {
       s.cancel();
     }
@@ -751,11 +787,20 @@ class InitialCommandRunner {
   }
 }
 
+/// True when [cmd] attaches to (or creates and attaches) a tmux session:
+/// `tmux attach|a|at|attach-session ...` or `tmux new[-session] ... -A ...`,
+/// optionally behind `exec`. Anything else is not repeated on reconnect.
+bool isTmuxAttachCommand(String cmd) => RegExp(
+      r'^\s*(exec\s+)?tmux\s+(?:(?:a|at|attach|attach-session)(?:\s|$)|new(?:-session)?\s(?:.*\s)?-A\b)',
+    ).hasMatch(cmd);
+
 /// App-wide [InitialCommandRunner]. A single instance so the once-only guard
 /// survives form rebuilds and the "New session" push/pop lifecycle — a new
 /// `ConnectForm` state must not get a fresh guard set and re-fire.
 final initialCommandRunnerProvider = Provider<InitialCommandRunner>((ref) {
-  final runner = InitialCommandRunner();
+  final runner = InitialCommandRunner(
+    reattachOnReconnect: ref.watch(isIOSProvider),
+  );
   ref.onDispose(runner.dispose);
   return runner;
 });
