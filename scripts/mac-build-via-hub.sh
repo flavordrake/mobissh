@@ -21,7 +21,7 @@
 # on it, so `flutter` is "not found" despite being installed. We prepend it
 # explicitly rather than depending on the Mac's shell rc.
 #
-# Usage: scripts/mac-build-via-hub.sh [--no-pull]
+# Usage: [MAC_REF=<tag|sha>] scripts/mac-build-via-hub.sh [--no-pull]
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -102,7 +102,17 @@ log "building on ${MAC_SSH} (repo ${MAC_REPO})"
 # invisible to it and still gets DENYed — the assignment has to be the first thing
 # on the line. Single quotes around the inner script are safe: it contains none,
 # and $PATH must expand REMOTELY, not here.
-REMOTE_SCRIPT="set -euo pipefail; export PATH=${MAC_BREW_BIN}:\$PATH; export STAGE_DIR=${MAC_STAGE}; cd ${MAC_REPO}; git pull --ff-only; scripts/mac/build-native-macos.sh"
+# MAC_REF=<tag|sha> builds that ref instead of main's head (e.g. a release tag after
+# main has moved on); the checkout returns to main afterwards so the next plain
+# build's `git pull --ff-only` still works.
+if [[ -n "${MAC_REF:-}" ]]; then
+  [[ "$MAC_REF" =~ ^[A-Za-z0-9._+/-]+$ ]] || { err "MAC_REF has unexpected characters: ${MAC_REF}"; exit 1; }
+  log "building ref ${MAC_REF}"
+  REMOTE_GIT="git checkout main; git pull --ff-only; git fetch --tags origin; git checkout --detach ${MAC_REF}; trap \"git checkout main\" EXIT"
+else
+  REMOTE_GIT="git pull --ff-only"
+fi
+REMOTE_SCRIPT="set -euo pipefail; export PATH=${MAC_BREW_BIN}:\$PATH; export STAGE_DIR=${MAC_STAGE}; cd ${MAC_REPO}; ${REMOTE_GIT}; scripts/mac/build-native-macos.sh"
 REMOTE_CMD="RELAYGENT_CAPTOKEN=${TOKEN} bash -c '${REMOTE_SCRIPT}'"
 
 if ! ssh -o BatchMode=yes "$MAC_SSH" "$REMOTE_CMD"; then
