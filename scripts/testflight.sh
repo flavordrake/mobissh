@@ -68,8 +68,11 @@ REMOTE_ENV="export PATH=${MAC_BREW_BIN}:\$PATH; export LANG=en_US.UTF-8; cd ${MA
 ARCHIVE="build/ios/MobiSSH.xcarchive"
 ARCHIVE_CMD="bash -c '${REMOTE_ENV}; flutter pub get && flutter build ios --release --no-codesign --build-name ${SHORT_VERSION} --build-number ${BUILD_NUMBER} && xcodebuild archive -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release -archivePath ${ARCHIVE} CODE_SIGNING_ALLOWED=NO'"
 # The .p8 arrives on this command's stdin. The team id is not a secret.
+# Export runs with Apple's tools first on PATH: Homebrew rsync 3.4 rejects
+# openrsync's --extended-attributes and export fails "Copy failed" (onetap-ios,
+# fleet iOS protocol 2026-12).
 export_cmd() {
-  echo "bash -c '${REMOTE_ENV}; umask 077; K=\$(mktemp -d ${MAC_REPO}/.asc-key.XXXXXX); trap \"rm -rf \$K\" EXIT; cat > \$K/AuthKey.p8; sed s/__TEAM_ID__/$1/ ios/ExportOptions.plist > \$K/ExportOptions.plist; xcodebuild -exportArchive -archivePath ${ARCHIVE} -exportOptionsPlist \$K/ExportOptions.plist -exportPath build/ios/export -allowProvisioningUpdates -authenticationKeyPath \$K/AuthKey.p8 -authenticationKeyID $2 -authenticationKeyIssuerID $3'"
+  echo "bash -c '${REMOTE_ENV}; umask 077; K=\$(mktemp -d ${MAC_REPO}/.asc-key.XXXXXX); trap \"rm -rf \$K\" EXIT; cat > \$K/AuthKey.p8; sed s/__TEAM_ID__/$1/ ios/ExportOptions.plist > \$K/ExportOptions.plist; PATH=/usr/bin:/bin:/usr/sbin:/sbin:\$PATH xcodebuild -exportArchive -archivePath ${ARCHIVE} -exportOptionsPlist \$K/ExportOptions.plist -exportPath build/ios/export -allowProvisioningUpdates -authenticationKeyPath \$K/AuthKey.p8 -authenticationKeyID $2 -authenticationKeyIssuerID $3'"
 }
 
 note "version ${SHORT_VERSION} build ${BUILD_NUMBER} (from ${VERSION_LINE}), bundle ${BUNDLE_ID}"
