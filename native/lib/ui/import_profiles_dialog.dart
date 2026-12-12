@@ -29,10 +29,12 @@
 import 'dart:convert';
 import 'dart:isolate';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../platform/desktop.dart';
 import '../state/profiles_providers.dart';
 import '../storage/backup.dart';
 import '../storage/backup_restore.dart';
@@ -97,6 +99,41 @@ class MethodChannelFilePickerAdapter implements FilePickerAdapter {
   }
 }
 
+/// iOS picker (#1319): the system document picker via file_selector. The
+/// channel above is Android-only. `public.data` is what lets the picker offer
+/// any file: `.mobissh` is not a registered type on iOS, so an extension-only
+/// group would grey the backup out.
+class FileSelectorFilePickerAdapter implements FilePickerAdapter {
+  const FileSelectorFilePickerAdapter({this.open = _openBackup});
+
+  /// Seam for tests (a fake file_selector).
+  final Future<XFile?> Function(List<XTypeGroup> groups) open;
+
+  static Future<XFile?> _openBackup(List<XTypeGroup> groups) =>
+      openFile(acceptedTypeGroups: groups);
+
+  @override
+  Future<PickedFile?> pickJsonFile() async {
+    final file = await open(const [
+      XTypeGroup(
+        label: 'MobiSSH backup',
+        extensions: ['mobissh', 'json'],
+        uniformTypeIdentifiers: ['public.data'],
+      ),
+    ]);
+    if (file == null) return null;
+    return PickedFile(name: file.name, bytes: await file.readAsBytes());
+  }
+}
+
+/// The picker for this platform: file_selector on iOS, the SAF channel
+/// elsewhere. Override in tests.
+final backupFilePickerProvider = Provider<FilePickerAdapter>(
+  (ref) => ref.watch(isIOSProvider)
+      ? const FileSelectorFilePickerAdapter()
+      : const MethodChannelFilePickerAdapter(),
+);
+
 /// #1259: the outcome of an import in the user's words — profiles, keys, and
 /// EVERY skipped entry with its reason. Pure, so it is unit-testable.
 String describeImportResult(ImportResult r) {
@@ -152,7 +189,7 @@ Future<void> showImportOutcome(BuildContext context, ImportResult r) async {
 /// or pass a custom [pickerAdapter] to inject a fake.
 Future<ImportResult?> showImportProfilesDialog(
   BuildContext context, {
-  FilePickerAdapter pickerAdapter = const MethodChannelFilePickerAdapter(),
+  FilePickerAdapter? pickerAdapter,
 }) {
   return showDialog<ImportResult>(
     context: context,
@@ -163,12 +200,13 @@ Future<ImportResult?> showImportProfilesDialog(
 class ImportProfilesDialog extends ConsumerStatefulWidget {
   const ImportProfilesDialog({
     super.key,
-    this.pickerAdapter = const MethodChannelFilePickerAdapter(),
+    this.pickerAdapter,
     this.backupDecryptor = _isolateBackupDecrypt,
   });
 
-  /// Adapter used to open the storage picker. Tests pass a fake.
-  final FilePickerAdapter pickerAdapter;
+  /// Adapter used to open the storage picker. Null resolves
+  /// [backupFilePickerProvider] (platform choice). Tests pass a fake.
+  final FilePickerAdapter? pickerAdapter;
 
   /// v2 envelope decrypt seam (#1125). Tests pass a direct call with
   /// permissive KDF bounds; production keeps the Isolate.run default.
@@ -231,7 +269,9 @@ class _ImportProfilesDialogState extends ConsumerState<ImportProfilesDialog> {
     });
     PickedFile? picked;
     try {
-      picked = await widget.pickerAdapter.pickJsonFile();
+      final FilePickerAdapter adapter =
+          widget.pickerAdapter ?? ref.read(backupFilePickerProvider);
+      picked = await adapter.pickJsonFile();
     } on PlatformException catch (e) {
       if (!mounted) return;
       setState(() {

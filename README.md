@@ -14,7 +14,7 @@ MobiSSH speaks SSH directly from the phone to your host (dartssh2, no relay, no 
 - **Multiple sessions** that survive the app going to the background and reconnect on resume. A bell or OSC 9 from a background session raises a notification ([INTEGRATION.md](INTEGRATION.md) shows how to make coding agents ring).
 - **Host-key trust you can check.** First contact shows the SHA256 fingerprint; a changed key refuses to connect and shows both fingerprints for review.
 - **Profiles, keys and jump hosts.** Paste an `~/.ssh/config` Host block (ProxyJump included), keep a named SSH key library, connect through up to 3 jump hosts, and set up local port forwards.
-- **Encrypted backup.** Profiles, passwords, keys and host-key trust in one passphrase-encrypted file you can restore on a new phone.
+- **Encrypted backup.** Profiles, passwords, keys and host-key trust in one passphrase-encrypted file you can restore on a new phone. On iPhone, import picks the file from Files; export opens the share sheet, where "Save to Files" keeps it. A backup made on Android restores on iPhone, and the other way round.
 - **Fonts and themes.** 7 bundled monospace fonts, including Iosevka and JetBrains Mono, and 38 terminal palettes.
 - **Bug reports survive being offline.** A report that fails to send is kept on the phone, retried later, and can be shared as a file instead.
 

@@ -20,9 +20,12 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../platform/desktop.dart';
 import '../ssh/host_key_store.dart';
 import '../state/recent_sessions.dart';
 import '../storage/backup.dart';
@@ -83,6 +86,41 @@ class MethodChannelBackupSaveAdapter implements BackupSaveAdapter {
     return ok ?? false;
   }
 }
+
+/// iOS saver (#1319): the share sheet, whose "Save to Files" saves the file.
+/// file_selector's getSaveLocation is not implemented on iOS (no save panel
+/// there), so the share sheet is the platform's own way to hand a file out.
+class ShareSheetBackupSaveAdapter implements BackupSaveAdapter {
+  const ShareSheetBackupSaveAdapter({this.share = _shareBackup});
+
+  /// Seam for tests: show the sheet, report how it ended.
+  final Future<ShareResultStatus> Function(String fileName, Uint8List bytes)
+      share;
+
+  static Future<ShareResultStatus> _shareBackup(
+      String fileName, Uint8List bytes) async {
+    final r = await Share.shareXFiles(
+      [XFile.fromData(bytes, name: fileName, mimeType: 'application/json')],
+      fileNameOverrides: [fileName],
+    );
+    return r.status;
+  }
+
+  @override
+  Future<bool> createDocument({
+    required String fileName,
+    required Uint8List bytes,
+  }) async =>
+      await share(fileName, bytes) != ShareResultStatus.dismissed;
+}
+
+/// The saver for this platform: share sheet on iOS, SAF create-document
+/// elsewhere. Override in tests.
+final backupSaveAdapterProvider = Provider<BackupSaveAdapter>(
+  (ref) => ref.watch(isIOSProvider)
+      ? const ShareSheetBackupSaveAdapter()
+      : const MethodChannelBackupSaveAdapter(),
+);
 
 /// Suggested backup filename: `mobissh-backup-<yyyyMMdd-HHmmss>.mobissh`.
 String backupFileName(DateTime now) {
@@ -147,15 +185,18 @@ Future<bool?> showExportBackupDialog(
   BackupPayloadBuilder payloadBuilder = productionBackupPayload,
   BackupPreflightRunner preflight = productionBackupPreflight,
   BackupEncryptor encryptor = isolateBackupEncryptor,
-  BackupSaveAdapter saveAdapter = const MethodChannelBackupSaveAdapter(),
+  BackupSaveAdapter? saveAdapter,
 }) {
+  final BackupSaveAdapter saver = saveAdapter ??
+      ProviderScope.containerOf(context, listen: false)
+          .read(backupSaveAdapterProvider);
   return showDialog<bool>(
     context: context,
     builder: (_) => ExportBackupDialog(
       payloadBuilder: payloadBuilder,
       preflight: preflight,
       encryptor: encryptor,
-      saveAdapter: saveAdapter,
+      saveAdapter: saver,
     ),
   );
 }

@@ -409,6 +409,10 @@ Future<ImportResult> applyBackupPayload(
         defaultPath: raw.defaultPath,
         // Forwards are config, import-wins like every other profile field.
         forwards: raw.forwards,
+        // Config like forwards (#1319: both were dropped on restore): a
+        // backup without them leaves the local value alone.
+        jumpIdentityKey: raw.jumpIdentityKey ?? prior.jumpIdentityKey,
+        linkBrowserPackage: raw.linkBrowserPackage ?? prior.linkBrowserPackage,
         linkAlias: aliases.claim(
           identityKey: prior.identityKey,
           wanted: raw.linkAlias,
@@ -436,6 +440,8 @@ Future<ImportResult> applyBackupPayload(
         initialCommand: restoreCommands ? raw.initialCommand : null,
         defaultPath: raw.defaultPath,
         forwards: raw.forwards,
+        jumpIdentityKey: raw.jumpIdentityKey,
+        linkBrowserPackage: raw.linkBrowserPackage,
         linkAlias: aliases.claim(
           identityKey: raw.identityKey,
           wanted: raw.linkAlias,
