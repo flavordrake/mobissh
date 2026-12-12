@@ -45,42 +45,8 @@ log() { echo "> [ios-check] $*"; }
 err() { echo "! [ios-check] $*" >&2; }
 note() { echo "$*" | tee -a "$SUMMARY"; }
 
-# Acquire a token, retrying ONCE. A rejection is recorded (UTC + hub path) and never
-# worked around: token problems are a known fleet issue (homelab#53). The token goes to
-# stdout only; it is never logged or written to a file.
-acquire() {
-  local attempt tok
-  for attempt in 1 2; do
-    if tok="$("$HUB_BIN" acquire "$MAC_HANDLE" "$MAC_OFFER" 2>>"$EVENTS")" && [[ -n "$tok" ]]; then
-      printf '%s' "$tok"
-      return 0
-    fi
-    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) acquire attempt ${attempt} failed (hub: ${HUB_BIN:-not found})" >> "$EVENTS"
-  done
-  return 70
-}
-
-# Run one remote command with its own token. $1 = remote command, $2 = log file (optional).
-mac() {
-  local tok rc=0
-  if ! tok="$(acquire)"; then
-    err "hub acquire failed twice at $(date -u +%Y-%m-%dT%H:%M:%SZ) (hub: ${HUB_BIN:-not found}); see ${EVENTS}. Stopping."
-    return 70
-  fi
-  if [[ -n "${2:-}" ]]; then
-    ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=40 "$MAC_SSH" "RELAYGENT_CAPTOKEN=${tok} $1" 2>&1 | tee "$2" || rc=${PIPESTATUS[0]}
-  else
-    ssh -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=40 "$MAC_SSH" "RELAYGENT_CAPTOKEN=${tok} $1" || rc=$?
-  fi
-  return "$rc"
-}
-
-# A DENY from the Mac is a token event too: record it with the time.
-note_denies() {
-  if grep -qE 'DENY|cap_bad_sig|cap_expired' "$1" 2>/dev/null; then
-    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) remote rejected the token (see $(basename "$1")); hub: ${HUB_BIN:-not found}" >> "$EVENTS"
-  fi
-}
+# shellcheck source=lib/mac-hub.sh
+source "${REPO_ROOT}/scripts/lib/mac-hub.sh"
 
 fail() {
   note "FAIL: $1"
@@ -96,26 +62,9 @@ fi
 REMOTE_ENV="export PATH=${MAC_BREW_BIN}:\$PATH; export LANG=en_US.UTF-8; cd ${MAC_REPO}"
 
 log "sync -> ${MAC_SSH}:${MAC_REPO}"
-if ! mac "mkdir -p ${MAC_REPO}" "${OUT}/sync.log"; then
-  note_denies "${OUT}/sync.log"
-  fail "mkdir on the Mac (token or ssh)"
+if ! mac_sync "${OUT}/sync.log"; then
+  fail "sync to the Mac (see sync.log)"
 fi
-if ! tok="$(acquire)"; then
-  fail "hub acquire failed twice for rsync ($(date -u +%Y-%m-%dT%H:%M:%SZ), hub: ${HUB_BIN})"
-fi
-# Excludes keep the Mac's own build output (Pods, DerivedData, .dart_tool) across runs
-# (no --delete-excluded), and keep fd-dev-only state off the Mac.
-if ! rsync -a --delete -e "ssh -o BatchMode=yes" --rsync-path="RELAYGENT_CAPTOKEN=${tok} rsync" \
-  --exclude .git/ --exclude .claude/ --exclude .traces/ --exclude test-history/ --exclude test-results/ \
-  --exclude node_modules/ --exclude native-dist/ --exclude 'public/*.apk' \
-  --exclude native/build/ --exclude native/.dart_tool/ --exclude native/ios/Pods/ \
-  --exclude native/android/.gradle/ --exclude native/android/build/ \
-  "${REPO_ROOT}/" "${MAC_SSH}:${MAC_REPO}/" >> "${OUT}/sync.log" 2>&1; then
-  unset tok
-  note_denies "${OUT}/sync.log"
-  fail "rsync (see sync.log)"
-fi
-unset tok
 
 log "flutter build ios --simulator (debug, unsigned)"
 BUILD_CMD="bash -c '${REMOTE_ENV}; cd native && flutter pub get && flutter build ios --simulator --debug'"

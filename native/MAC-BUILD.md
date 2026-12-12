@@ -64,6 +64,31 @@ one token per remote call. Steps, results and what was verified:
 `scripts/mac/README.md`. It never builds an installable iOS app; device builds stay
 out of scope.
 
+## iOS TestFlight (#1317, I2)
+
+`scripts/testflight.sh [--dry-run]` archives, exports and uploads to TestFlight from the
+Mac (same hub token model; checkout `MAC_REPO`, shared with `ios-check.sh`; helpers in
+`scripts/lib/mac-hub.sh`). `--dry-run` prints the steps and contacts nothing.
+
+Owner prerequisites:
+- an App Store Connect app record with bundle id `com.flavordrake.mobissh`
+- a Team API key with the Admin role, stored in the vault for `mobissh` as
+  `APPSTORE_CONNECT_KEY_ID`, `APPSTORE_CONNECT_ISSUER_ID`, `APPSTORE_CONNECT_KEY_P8`
+- the Mac with the Xcode license accepted and Xcode matching macOS
+
+Order: preflight (`scripts/asc.py`, read-only `GET /v1/apps?filter[bundleId]=...`; a 401/403 or
+a missing app record stops the run before any Mac call, no retry) -> sync -> `flutter build ios
+--release --no-codesign` + `xcodebuild archive` (`CODE_SIGNING_ALLOWED=NO`) -> `xcodebuild
+-exportArchive` with `native/ios/ExportOptions.plist` (team id filled in from the API). The
+version is `native/pubspec.yaml`: `x.y.z` is CFBundleShortVersionString (stage stripped), `+B`
+is CFBundleVersion. The key reaches xcodebuild only as a `.p8` piped over ssh into a
+`umask 077` directory on the Mac, deleted on exit; it is never in env, argv, logs or on
+fd-dev disk. Results: `test-history/testflight/<timestamp>/`.
+
+Unverified (the Mac is down and the key returns 401): every Mac-side step, the API calls
+against the real service, and whether `flutter build ios --no-codesign` then
+`xcodebuild archive` yields an exportable archive. Tests cover the script with stubs only.
+
 ## How it lands on native.html
 
 `macos-latest.json` (in `native-dist/`) is the **source of truth** for the macOS
