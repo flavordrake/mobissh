@@ -84,6 +84,26 @@ starts `scripts/testsshd-tailnet-bridge.sh` on fd-dev (no token held), then runs
 land in the git-ignored `test-history/ios-check/<timestamp>/` (`summary.txt`,
 `sync.log`, `build.log`, `test-remote.log`, `token-events.log`).
 
+## TestFlight: `scripts/testflight.sh` (#1317, I2)
+
+```
+scripts/testflight.sh --dry-run   # print the steps, contact nothing
+scripts/testflight.sh             # preflight, sync, archive, export + upload
+```
+
+Owner prerequisites: an App Store Connect app record for `com.flavordrake.mobissh`; a Team
+API key (Admin role) in the vault for `mobissh` as `APPSTORE_CONNECT_KEY_ID`,
+`APPSTORE_CONNECT_ISSUER_ID`, `APPSTORE_CONNECT_KEY_P8`; Xcode license accepted on the Mac.
+`scripts/asc.py` runs the read-only preflight first (stdin JSON from `hub secret`; 401/403 or
+no app record stops with the owner action, before any Mac call). The Mac steps use the same
+token model and `MAC_REPO` as `ios-check.sh` (shared helpers: `scripts/lib/mac-hub.sh`); the
+`.p8` is piped over ssh into a `umask 077` dir removed by `trap EXIT`, read only through
+`-authenticationKeyPath`. Build number = the `+B` of `native/pubspec.yaml`. Results in
+`test-history/testflight/<timestamp>/`.
+
+Unverified: all of it against the real Mac and App Store Connect (Mac down, key 401 at
+writing); only stubbed tests (`test/infra/testflight.test.js`, `scripts/asc.py --self-test`) ran.
+
 ## Verified status (2026-12-12, first run on a Mac)
 
 - `flutter build ios --simulator --debug` succeeds at the committed deployment
