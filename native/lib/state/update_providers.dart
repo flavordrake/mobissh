@@ -8,9 +8,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../platform/desktop.dart';
 import '../services/post_update_notice.dart';
 import '../services/self_update.dart';
 import 'lifecycle_providers.dart';
+
+/// Self-update is absent on iOS (App Review 2.5.2: no in-app updater, no
+/// downloading executable code; TestFlight is the update channel). Every
+/// update surface reads [updateCheckProvider], which reports `unsupported`
+/// (R13: render nothing) when this is false, so no UI needs its own check.
+final selfUpdateEnabledProvider = Provider<bool>(
+  (ref) => !ref.watch(isIOSProvider),
+);
 
 final updatePlatformProvider = Provider<UpdatePlatform>(
   (ref) => const ChannelUpdatePlatform(),
@@ -50,9 +59,12 @@ final updateInstallerProvider = Provider<UpdateInstaller>(
 
 /// The latest check (R5). Invalidated on resume and by Settings → Updates.
 /// Never errors: every failure is a [UpdateCheckResult] kind.
-final updateCheckProvider = FutureProvider<UpdateCheckResult>(
-  (ref) => ref.watch(updateCheckerProvider).check(),
-);
+final updateCheckProvider = FutureProvider<UpdateCheckResult>((ref) {
+  if (!ref.watch(selfUpdateEnabledProvider)) {
+    return const UpdateCheckResult.unsupported();
+  }
+  return ref.watch(updateCheckerProvider).check();
+});
 
 /// `x.y.z+B` of the running build, for the banner's `Update A → B` title.
 final installedVersionLabelProvider = FutureProvider<String>((ref) async {

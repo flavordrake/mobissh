@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../platform/desktop.dart';
 import '../services/battery_optimization.dart';
 import '../services/clipboard.dart';
 import '../state/detection_providers.dart';
@@ -136,6 +137,9 @@ class SettingsPanel extends ConsumerWidget {
             ),
           ),
         ),
+        // iOS has no foreground service: the keep-alive toggle and the Doze
+        // exemption row are Android concepts and would mislead there (#1317).
+        if (!ref.watch(isIOSProvider)) ...[
         const SettingsSubheader('Background'),
         SwitchListTile(
           key: const ValueKey('keepalive-toggle'),
@@ -150,6 +154,7 @@ class SettingsPanel extends ConsumerWidget {
         // #738: battery-optimization exemption. #1257: only while the app is
         // NOT yet exempt — once granted the row has nothing left to do.
         const _BatteryOptRow(),
+        ],
         const SettingsSubheader('About & updates'),
         // App-version row: the SAME build string the bug report carries; tap
         // copies it (#897).

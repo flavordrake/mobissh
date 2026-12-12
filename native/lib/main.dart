@@ -146,14 +146,16 @@ class _RootRouterState extends ConsumerState<RootRouter> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_initAttentionTapThenConsume());
-      // #1216 R12: drop downloaded APKs this launch has already installed.
-      unawaited(
-        ref
-            .read(updateInstallerProvider)
-            .cleanup(runningBuild: ref.read(runningBuildProvider)),
-      );
-      // #1258 R16: "Updated to <version>" once, after a self-update.
-      unawaited(showPostUpdateNoticeIfAny(context, ref));
+      if (ref.read(selfUpdateEnabledProvider)) {
+        // #1216 R12: drop downloaded APKs this launch has already installed.
+        unawaited(
+          ref
+              .read(updateInstallerProvider)
+              .cleanup(runningBuild: ref.read(runningBuildProvider)),
+        );
+        // #1258 R16: "Updated to <version>" once, after a self-update.
+        unawaited(showPostUpdateNoticeIfAny(context, ref));
+      }
     });
   }
 

@@ -48,11 +48,16 @@ bool get kUsesInProcessHost => kIsDesktop || (!kIsWeb && _os == 'ios');
 /// (no real `Platform` read in the test isolate).
 final isDesktopProvider = Provider<bool>((ref) => kIsDesktop);
 
+/// Injectable iOS flag (#1317 I1). THE seam for every iOS-only behaviour: no
+/// self-update (App Review 2.5.2), no Android-only background settings UI.
+/// Production resolves to the real platform; tests override this provider.
+final isIOSProvider = Provider<bool>((ref) => !kIsWeb && _os == 'ios');
+
 /// Injectable hosting-model flag (#1026). Derived from [isDesktopProvider]
-/// (so existing desktop-flag overrides keep steering the hosting path) OR the
-/// iOS check. Tests can also override this provider directly, or set
+/// (so existing desktop-flag overrides keep steering the hosting path) OR
+/// [isIOSProvider]. Tests can also override this provider directly, or set
 /// [debugOperatingSystemOverride] = 'ios' to exercise the full production
 /// resolution chain.
 final usesInProcessHostProvider = Provider<bool>(
-  (ref) => ref.watch(isDesktopProvider) || (!kIsWeb && _os == 'ios'),
+  (ref) => ref.watch(isDesktopProvider) || ref.watch(isIOSProvider),
 );

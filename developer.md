@@ -24,7 +24,7 @@ Building, testing and operating MobiSSH, and the diagnostic and distribution fea
 | Raw terminal byte traces | no | `MOBISSH_RAW_DIAGNOSTICS=true` (`native/lib/diagnostics/diagnostics_config.dart`) |
 | Crash reports, uploaded on next launch or connect | yes, automatic | endpoint hard-coded to the tailnet host (`native/lib/diagnostics/crash_reporter.dart`); currently rejected for lack of the key (#1243) |
 | Settings → Advanced (share feedback offline, last crash, the bug-report outbox; force crash upload and connection audit behind "Show experimental settings", stored in `mobissh.ui.featureFlags`) | yes, collapsed | none |
-| Self-update (banner and Settings → About & updates) | sideloaded APK only | `MOBISSH_BUILD` must be set; the Play bundle swaps in `android/app/src/play/AndroidManifest.xml`, which drops the installer permission and provider |
+| Self-update (banner and Settings → About & updates) | sideloaded APK only; never on iOS (App Review 2.5.2, `isIOSProvider`; TestFlight is the update channel) | `MOBISSH_BUILD` must be set; the Play bundle swaps in `android/app/src/play/AndroidManifest.xml`, which drops the installer permission and provider |
 | Body text selection | no | `kBodyTextSelectionEnabled = false`; the gutter is the copy path |
 
 The endpoints default to the maintainer's tailnet host (`mobissh.tailbe5094.ts.net`). A release APK installed from GitHub off that tailnet gets no update offers (the check fails quietly) and cannot deliver bug or crash reports.
