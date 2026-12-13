@@ -11,6 +11,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'clearable_text_field.dart';
 import '../services/clipboard.dart';
 import '../state/keys_providers.dart';
 import '../state/profiles_providers.dart';
@@ -309,8 +310,8 @@ class _AddKeyDialogState extends ConsumerState<_AddKeyDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              key: const ValueKey('keys-add-name'),
+            ClearableTextField(
+              fieldKey: const ValueKey('keys-add-name'),
               controller: _nameCtrl,
               decoration: const InputDecoration(
                 labelText: 'Name',
@@ -391,8 +392,8 @@ class _RenameDialogState extends State<_RenameDialog> {
     return AlertDialog(
       key: const ValueKey('keys-rename-dialog'),
       title: const Text('Rename key'),
-      content: TextField(
-        key: const ValueKey('keys-rename-field'),
+      content: ClearableTextField(
+        fieldKey: const ValueKey('keys-rename-field'),
         controller: _ctrl,
         autofocus: true,
         decoration: const InputDecoration(labelText: 'Name'),

@@ -20,6 +20,7 @@
 
 import 'package:flutter/material.dart';
 
+import 'clearable_text_field.dart';
 import '../state/ui_prefs_providers.dart' show colorFromHex;
 
 /// Shared preset quick-swatches. The profile editor renders these as one-tap
@@ -238,8 +239,8 @@ class _ColorPickerPanelState extends State<ColorPickerPanel> {
             ],
           ),
           const SizedBox(height: 12),
-          TextField(
-            key: const Key('color-picker-hex'),
+          ClearableTextField(
+            fieldKey: const Key('color-picker-hex'),
             controller: _hexCtrl,
             decoration: InputDecoration(
               labelText: 'Hex',

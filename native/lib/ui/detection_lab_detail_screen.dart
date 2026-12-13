@@ -23,6 +23,7 @@ import 'package:flterm/flterm.dart' show kDefaultCommandLexicon;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'clearable_text_field.dart';
 import '../state/custom_patterns_providers.dart';
 import '../state/detection_exceptions_providers.dart';
 import '../state/detection_providers.dart';
@@ -632,8 +633,8 @@ class _LexiconEditorSheetState extends ConsumerState<_LexiconEditorSheet> {
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          key: const ValueKey('lab-lexicon-add-field'),
+                        child: ClearableTextField(
+                          fieldKey: const ValueKey('lab-lexicon-add-field'),
                           controller: _addCtrl,
                           autocorrect: false,
                           enableSuggestions: false,

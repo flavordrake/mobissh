@@ -19,6 +19,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'clearable_text_field.dart';
 import '../state/custom_patterns_providers.dart';
 import '../storage/custom_patterns_store.dart';
 
@@ -116,8 +117,8 @@ class _DetectionLabPatternEditorScreenState
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            TextField(
-              key: const ValueKey('lab-custom-name'),
+            ClearableTextField(
+              fieldKey: const ValueKey('lab-custom-name'),
               controller: _name,
               autocorrect: false,
               decoration: const InputDecoration(
@@ -128,8 +129,8 @@ class _DetectionLabPatternEditorScreenState
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 16),
-            TextField(
-              key: const ValueKey('lab-custom-regex'),
+            ClearableTextField(
+              fieldKey: const ValueKey('lab-custom-regex'),
               controller: _regex,
               autocorrect: false,
               enableSuggestions: false,
@@ -155,8 +156,8 @@ class _DetectionLabPatternEditorScreenState
                 ),
               ),
             const SizedBox(height: 16),
-            TextField(
-              key: const ValueKey('lab-custom-sample'),
+            ClearableTextField(
+              fieldKey: const ValueKey('lab-custom-sample'),
               controller: _sample,
               autocorrect: false,
               enableSuggestions: false,

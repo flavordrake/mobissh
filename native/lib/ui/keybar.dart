@@ -349,6 +349,15 @@ const List<KeybarKey> kDefaultKeybarKeys = [
     sequence: '', // handled out-of-band
     icon: Icons.restart_alt,
   ),
+  // #1326: hide the soft keyboard where it covers content. Out-of-band like
+  // Reset: signals the active session's terminal view via keyboardHideProvider
+  // (the terminal controller owns the focus model); no byte to the remote.
+  KeybarKey(
+    id: 'keyHideKeyboard',
+    label: 'Hide keyboard',
+    sequence: '', // handled out-of-band
+    icon: Icons.keyboard_hide_outlined,
+  ),
   // --- fixed control combos grouped LAST (owner-mandated, do not intersperse) ---
   // The one-tap ^C/^Z/^B/^D interrupts stay grouped at the END. The sticky Ctrl
   // MODIFIER moved to the FRONT (right after Esc) per #703 — only the modifier
@@ -508,6 +517,15 @@ class _KeybarState extends ConsumerState<Keybar> {
       ref
           .read(inputModeResetProvider.notifier)
           .requestReset(widget.activeEntry.id);
+      return;
+    }
+
+    // #1326: hide the soft keyboard via the active terminal's controller.
+    if (k.id == 'keyHideKeyboard') {
+      ctrl.disarm();
+      ref
+          .read(keyboardHideProvider.notifier)
+          .requestHide(widget.activeEntry.id);
       return;
     }
 

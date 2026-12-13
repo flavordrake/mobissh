@@ -28,6 +28,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'clearable_text_field.dart';
+import 'keyboard_dismiss.dart';
 import '../diagnostics/connect_trace.dart';
 import '../ssh/jump_host.dart';
 import '../ssh/ssh_config_jump_import.dart';
@@ -593,6 +595,7 @@ class _ProfileEditorState extends ConsumerState<ProfileEditor>
       appBar: AppBar(
         title: Text(widget.isNew ? 'New connection' : 'Edit profile'),
         actions: [
+          const HideKeyboardButton(),
           // No delete in create mode — there's nothing persisted yet (#583).
           if (!widget.isNew)
             IconButton(
@@ -626,12 +629,14 @@ class _ProfileEditorState extends ConsumerState<ProfileEditor>
         onSave: _busy ? null : _save,
       ),
       body: SafeArea(
-        child: TabBarView(
-          controller: _tabs,
-          children: [
-            _buildDetailsTab(context, keyboardInset, isKey),
-            _buildSshConfigTab(context, keyboardInset),
-          ],
+        child: DismissKeyboardOnTap(
+          child: TabBarView(
+            controller: _tabs,
+            children: [
+              _buildDetailsTab(context, keyboardInset, isKey),
+              _buildSshConfigTab(context, keyboardInset),
+            ],
+          ),
         ),
       ),
     );
@@ -740,8 +745,8 @@ class _ProfileEditorState extends ConsumerState<ProfileEditor>
                 ),
                 const SizedBox(height: 12),
               ],
-              TextField(
-                key: const Key('profile-editor-title'),
+              ClearableTextField(
+                fieldKey: const Key('profile-editor-title'),
                 controller: _titleCtrl,
                 decoration: const InputDecoration(
                   labelText: 'Name',
@@ -753,8 +758,8 @@ class _ProfileEditorState extends ConsumerState<ProfileEditor>
                 children: [
                   Expanded(
                     flex: 3,
-                    child: TextField(
-                      key: const Key('profile-editor-host'),
+                    child: ClearableTextField(
+                      fieldKey: const Key('profile-editor-host'),
                       controller: _hostCtrl,
                       decoration: const InputDecoration(labelText: 'Host'),
                       autocorrect: false,
@@ -764,8 +769,8 @@ class _ProfileEditorState extends ConsumerState<ProfileEditor>
                   const SizedBox(width: 8),
                   Expanded(
                     flex: 1,
-                    child: TextField(
-                      key: const Key('profile-editor-port'),
+                    child: ClearableTextField(
+                      fieldKey: const Key('profile-editor-port'),
                       controller: _portCtrl,
                       decoration: const InputDecoration(labelText: 'Port'),
                       keyboardType: TextInputType.number,
@@ -774,8 +779,8 @@ class _ProfileEditorState extends ConsumerState<ProfileEditor>
                 ],
               ),
               const SizedBox(height: 8),
-              TextField(
-                key: const Key('profile-editor-username'),
+              ClearableTextField(
+                fieldKey: const Key('profile-editor-username'),
                 controller: _userCtrl,
                 decoration: const InputDecoration(labelText: 'Username'),
                 autocorrect: false,
@@ -828,8 +833,8 @@ class _ProfileEditorState extends ConsumerState<ProfileEditor>
               else
                 ..._buildKeyAuthFields(context),
               const SizedBox(height: 12),
-              TextField(
-                key: const Key('profile-editor-initial-command'),
+              ClearableTextField(
+                fieldKey: const Key('profile-editor-initial-command'),
                 controller: _initialCommandCtrl,
                 decoration: const InputDecoration(
                   labelText: 'Initial command (optional)',
@@ -842,8 +847,8 @@ class _ProfileEditorState extends ConsumerState<ProfileEditor>
               // #891: optional file-browser starting directory. Empty = SFTP
               // home (current behaviour). Crucial for VPS/seedbox hosts where
               // the home dir isn't where you work (e.g. `/files`).
-              TextField(
-                key: const Key('profile-editor-default-path'),
+              ClearableTextField(
+                fieldKey: const Key('profile-editor-default-path'),
                 controller: _defaultPathCtrl,
                 decoration: const InputDecoration(
                   labelText: 'Default directory (optional)',
@@ -1041,8 +1046,8 @@ class _ProfileEditorState extends ConsumerState<ProfileEditor>
         style: theme.textTheme.titleMedium,
       ),
       const SizedBox(height: 8),
-      TextField(
-        key: const Key('profile-editor-link-alias'),
+      ClearableTextField(
+        fieldKey: const Key('profile-editor-link-alias'),
         controller: _linkAliasCtrl,
         decoration: InputDecoration(
           labelText: 'Link alias (optional)',
@@ -1635,8 +1640,8 @@ class _ColorSectionState extends State<_ColorSection> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: TextField(
-                key: const Key('profile-editor-color'),
+              child: ClearableTextField(
+                fieldKey: const Key('profile-editor-color'),
                 controller: widget.controller,
                 decoration: const InputDecoration(
                   labelText: 'Color (optional)',

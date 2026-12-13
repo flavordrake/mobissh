@@ -142,6 +142,56 @@ final fontSizeProvider = StateNotifierProvider<FontSizeNotifier, double>((ref) {
   return FontSizeNotifier();
 });
 
+// ── UI scale (#1326) ──────────────────────────────────────────────────────
+
+/// SharedPreferences key for the non-terminal UI scale (double, one of
+/// [kUiScaleSteps]). Schema lives in the value: an unknown value falls back to
+/// the default on read; the key never changes.
+const String uiScalePrefKey = 'mobissh.ui.uiScale';
+
+/// Selectable scales for all non-terminal UI (text + touch targets), for small
+/// screens such as a foldable's outer display. Independent of the terminal font.
+const List<double> kUiScaleSteps = [0.85, 0.90, 1.0, 1.15];
+const double kUiScaleDefault = 1.0;
+
+class UiScaleNotifier extends StateNotifier<double> {
+  UiScaleNotifier({Future<SharedPreferences>? prefs})
+    : _prefs = prefs ?? SharedPreferences.getInstance(),
+      super(kUiScaleDefault) {
+    _hydrate();
+  }
+
+  final Future<SharedPreferences> _prefs;
+
+  Future<void> _hydrate() async {
+    try {
+      final prefs = await _prefs;
+      final stored = prefs.getDouble(uiScalePrefKey);
+      if (stored != null && kUiScaleSteps.contains(stored)) state = stored;
+    } catch (_) {
+      // Prefs unavailable under tests without bindings; keep the default.
+    }
+  }
+
+  /// Snap [value] to the nearest step, apply it and persist best-effort.
+  Future<void> set(double value) async {
+    final snapped = kUiScaleSteps.reduce(
+      (a, b) => (a - value).abs() <= (b - value).abs() ? a : b,
+    );
+    state = snapped;
+    try {
+      final prefs = await _prefs;
+      await prefs.setDouble(uiScalePrefKey, snapped);
+    } catch (_) {
+      // best-effort persistence
+    }
+  }
+}
+
+final uiScaleProvider = StateNotifierProvider<UiScaleNotifier, double>((ref) {
+  return UiScaleNotifier();
+});
+
 // ── Terminal font family (#679) ───────────────────────────────────────────
 
 /// A bundled monospace font family the per-session picker offers. [id] is the

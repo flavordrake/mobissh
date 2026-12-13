@@ -4455,6 +4455,14 @@ class _GhosttyTerminalViewState extends ConsumerState<GhosttyTerminalView> {
       final after = next[widget.sessionId] ?? 0;
       if (after != before) _resetInputModes('keybar-reset');
     });
+    // #1326: keybar hide-keyboard key: drop the IME through the terminal's own
+    // controller so its keyboard-state model stays consistent (a later tap
+    // re-shows via the hide-then-show in onTap).
+    ref.listen<Map<String, int>>(keyboardHideProvider, (prev, next) {
+      if ((next[widget.sessionId] ?? 0) != (prev?[widget.sessionId] ?? 0)) {
+        _controller?.hideKeyboard();
+      }
+    });
     // #971: current active/visible state for the repaint-telemetry gate. Set on
     // every build (a session switch rebuilds the IndexedStack children).
     _isActiveView = ref.read(activeSessionIdProvider) == widget.sessionId;
