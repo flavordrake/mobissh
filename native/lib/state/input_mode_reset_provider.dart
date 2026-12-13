@@ -37,3 +37,20 @@ final inputModeResetProvider =
     StateNotifierProvider<InputModeResetNotifier, Map<String, int>>(
   (ref) => InputModeResetNotifier(),
 );
+
+/// #1326: per-session "hide the soft keyboard" signal, driven by the keybar's
+/// hide-keyboard key. Same counter shape as [inputModeResetProvider]; the
+/// terminal view `ref.listen`s and calls its controller's `hideKeyboard()`,
+/// keeping the terminal's own focus model (no global unfocus from outside).
+class KeyboardHideNotifier extends StateNotifier<Map<String, int>> {
+  KeyboardHideNotifier() : super(const {});
+
+  void requestHide(String sessionId) {
+    state = {...state, sessionId: (state[sessionId] ?? 0) + 1};
+  }
+}
+
+final keyboardHideProvider =
+    StateNotifierProvider<KeyboardHideNotifier, Map<String, int>>(
+  (ref) => KeyboardHideNotifier(),
+);

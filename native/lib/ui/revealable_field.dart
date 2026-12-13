@@ -6,6 +6,8 @@
 
 import 'package:flutter/material.dart';
 
+import 'clearable_text_field.dart';
+
 class RevealableTextField extends StatefulWidget {
   const RevealableTextField({
     super.key,
@@ -37,22 +39,45 @@ class RevealableTextField extends StatefulWidget {
 
 class _RevealableTextFieldState extends State<RevealableTextField> {
   bool _obscured = true;
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onText);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onText);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  // #1326: the clear button follows the text.
+  void _onText() => setState(() {});
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       key: Key(widget.fieldKeyName),
       controller: widget.controller,
+      focusNode: _focus,
       enabled: widget.enabled,
       decoration: InputDecoration(
         labelText: widget.labelText,
         hintText: widget.hintText,
         border: widget.border,
-        suffixIcon: IconButton(
-          key: Key('${widget.fieldKeyName}-reveal'),
-          icon: Icon(_obscured ? Icons.visibility_off : Icons.visibility),
-          tooltip: _obscured ? 'Show' : 'Hide',
-          onPressed: () => setState(() => _obscured = !_obscured),
+        suffixIcon: clearSuffix(
+          controller: widget.controller,
+          focusNode: _focus,
+          clearKey: Key('${widget.fieldKeyName}-clear'),
+          extra: IconButton(
+            key: Key('${widget.fieldKeyName}-reveal'),
+            icon: Icon(_obscured ? Icons.visibility_off : Icons.visibility),
+            tooltip: _obscured ? 'Show' : 'Hide',
+            onPressed: () => setState(() => _obscured = !_obscured),
+          ),
         ),
       ),
       obscureText: _obscured,

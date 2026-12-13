@@ -16,6 +16,7 @@ MobiSSH speaks SSH directly from the phone to your host (dartssh2, no relay, no 
 - **Profiles, keys and jump hosts.** Paste an `~/.ssh/config` Host block (ProxyJump included), keep a named SSH key library, connect through up to 3 jump hosts, and set up local port forwards.
 - **Encrypted backup.** Profiles, passwords, keys and host-key trust in one passphrase-encrypted file you can restore on a new phone. On iPhone, import picks the file from Files; export opens the share sheet, where "Save to Files" keeps it. A backup made on Android restores on iPhone, and the other way round.
 - **Fonts and themes.** 7 bundled monospace fonts, including Iosevka and JetBrains Mono, and 38 terminal palettes.
+- **Small-screen friendly.** Settings > Display > Interface size scales all menus, text and touch targets (85, 90, 100 or 115 percent) without touching the terminal font. Every single-line field has a clear (x) button that appears once it has text, and the keyboard hides with a tap outside a form, the hide-keyboard button in the editor toolbar, or the keybar's hide-keyboard key.
 - **Bug reports survive being offline.** A report that fails to send is kept on the phone, retried later, and can be shared as a file instead.
 
 Every feature, with details: [docs/features.md](docs/features.md).

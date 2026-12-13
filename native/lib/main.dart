@@ -28,6 +28,7 @@ import 'ui/connect_form.dart';
 import 'ui/feedback_overlay.dart';
 import 'ui/settings_screen.dart';
 import 'ui/terminal_screen.dart';
+import 'ui/ui_scale_scope.dart';
 import 'ui/update_banner.dart';
 import 'util/large_landscape.dart';
 
@@ -98,10 +99,12 @@ class MobisshApp extends StatelessWidget {
         // /api/bug-report pipeline. The RepaintBoundary lives inside
         // FeedbackOverlay so the capture rasterizes the live route.
         builder: (context, child) {
-          return FeedbackOverlay(
-            navigatorKey: _navigatorKey,
-            messengerKey: _messengerKey,
-            child: child ?? const SizedBox.shrink(),
+          return UiScaleFromPrefs(
+            child: FeedbackOverlay(
+              navigatorKey: _navigatorKey,
+              messengerKey: _messengerKey,
+              child: child ?? const SizedBox.shrink(),
+            ),
           );
         },
         home: const RootRouter(),

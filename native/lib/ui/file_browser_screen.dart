@@ -19,6 +19,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'clearable_text_field.dart';
 import '../services/clipboard.dart';
 import '../services/session_messages.dart';
 import '../services/sftp_download.dart';
@@ -1481,8 +1482,8 @@ class _NewFolderDialogState extends State<_NewFolderDialog> {
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 12),
-          TextField(
-            key: Key('$_k-name-field'),
+          ClearableTextField(
+            fieldKey: Key('$_k-name-field'),
             controller: _controller,
             autofocus: true,
             autocorrect: false,

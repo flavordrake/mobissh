@@ -1,7 +1,7 @@
 // Settings panel — the user-facing Settings page body (#512, #552, #897, #1257).
 //
-// #1257: five non-collapsing sections (Connections / Terminal / Links & paths /
-// Background / About & updates). The per-type detection switches and the
+// #1257: non-collapsing sections (Connections / Display / Terminal /
+// Links & paths / Background / About & updates). The per-type detection switches and the
 // exceptions list live in the Detection lab; experimental items (Force upload,
 // Connection audit) sit behind Settings → Advanced's
 // "Show experimental settings" switch (settings_screen.dart). The page bottom
@@ -59,6 +59,33 @@ class SettingsPanel extends ConsumerWidget {
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => showKeysScreen(context),
+        ),
+        // #1326: scale all non-terminal UI for small screens. The terminal
+        // keeps its own font size (Terminal section below).
+        const SettingsSubheader('Display'),
+        ListTile(
+          key: const ValueKey('ui-scale-tile'),
+          leading: const Icon(Icons.zoom_in_outlined),
+          title: const Text('Interface size'),
+          subtitle: const Text(
+            'Scales menus, text and touch targets. Not the terminal.',
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              for (final step in kUiScaleSteps)
+                ChoiceChip(
+                  key: ValueKey('ui-scale-${(step * 100).round()}'),
+                  label: Text('${(step * 100).round()}%'),
+                  selected: ref.watch(uiScaleProvider) == step,
+                  onSelected: (_) =>
+                      ref.read(uiScaleProvider.notifier).set(step),
+                ),
+            ],
+          ),
         ),
         const SettingsSubheader('Terminal'),
         ListTile(
@@ -359,6 +386,7 @@ class SettingsResetButton extends ConsumerWidget {
     if (confirmed != true) return;
 
     await ref.read(fontSizeProvider.notifier).set(fontSizeDefault);
+    await ref.read(uiScaleProvider.notifier).set(kUiScaleDefault);
     await ref.read(fontFamilyProvider.notifier).set(fontFamilyDefault);
     await ref.read(keepaliveEnabledProvider.notifier).set(keepaliveEnabledDefault);
     // #1257: the experimental-settings flag resets with the rest.

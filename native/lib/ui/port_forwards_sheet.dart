@@ -23,6 +23,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'clearable_text_field.dart';
 import '../services/session_messages.dart';
 import '../state/sessions.dart';
 import '../storage/profiles_store.dart';
@@ -483,8 +484,8 @@ class _PortForwardsSheetState extends State<PortForwardsSheet> {
             children: [
               SizedBox(
                 width: 88,
-                child: TextField(
-                  key: const Key('forward-local-port'),
+                child: ClearableTextField(
+                  fieldKey: const Key('forward-local-port'),
                   controller: _localPortCtrl,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -507,8 +508,8 @@ class _PortForwardsSheetState extends State<PortForwardsSheet> {
                 ),
               ),
               Expanded(
-                child: TextField(
-                  key: const Key('forward-remote-host'),
+                child: ClearableTextField(
+                  fieldKey: const Key('forward-remote-host'),
                   controller: _remoteHostCtrl,
                   keyboardType: TextInputType.url,
                   autocorrect: false,
@@ -523,8 +524,8 @@ class _PortForwardsSheetState extends State<PortForwardsSheet> {
               const SizedBox(width: 8),
               SizedBox(
                 width: 88,
-                child: TextField(
-                  key: const Key('forward-remote-port'),
+                child: ClearableTextField(
+                  fieldKey: const Key('forward-remote-port'),
                   controller: _remotePortCtrl,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
