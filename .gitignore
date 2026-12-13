@@ -49,3 +49,4 @@ test-history/coverage/**/*.info
 core
 core.*
 *.core
+__pycache__/
