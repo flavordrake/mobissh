@@ -8,7 +8,7 @@
 #        automatic signing via the API key).
 # Version: native/pubspec.yaml `x.y.z[-STAGE]+B` -> CFBundleShortVersionString x.y.z,
 #          CFBundleVersion B (the global, strictly increasing build ordinal).
-# Key handling: the three APPSTORE_CONNECT_* values come from `hub secret --name mobissh
+# Key handling: the three APPSTORE_CONNECT_* values come from `hub secret --name mobissh-asc
 #   --format json` piped to scripts/asc.py on stdin. They never touch env, argv, logs or
 #   disk on fd-dev. For xcodebuild the .p8 is piped over ssh into a umask-077 dir on the
 #   Mac, removed by `trap EXIT`; xcodebuild reads it only via -authenticationKeyPath.
@@ -79,7 +79,7 @@ note "version ${SHORT_VERSION} build ${BUILD_NUMBER} (from ${VERSION_LINE}), bun
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
   note "DRY-RUN: nothing is contacted. Steps in order:"
-  note "1. preflight: hub secret --name mobissh APPSTORE_CONNECT_* | asc.py preflight (GET /v1/apps?filter[bundleId]=${BUNDLE_ID}; team id from the API)"
+  note "1. preflight: hub secret --name mobissh-asc APPSTORE_CONNECT_* | asc.py preflight (GET /v1/apps?filter[bundleId]=${BUNDLE_ID}; team id from the API)"
   note "2. sync: hub acquire; ssh ${MAC_SSH} mkdir -p ${MAC_REPO}; hub acquire; rsync to ${MAC_SSH}:${MAC_REPO}/"
   note "3. archive: hub acquire; ssh ${MAC_SSH} flutter build ios --release --no-codesign --build-name ${SHORT_VERSION} --build-number ${BUILD_NUMBER}; xcodebuild archive CODE_SIGNING_ALLOWED=NO"
   note "4. export+upload: hub acquire; hub secret | asc.py p8 | ssh ${MAC_SSH} (key to a umask 077 dir, trap EXIT removes it); xcodebuild -exportArchive -allowProvisioningUpdates -authenticationKeyPath"
@@ -91,7 +91,7 @@ if [[ -z "$HUB_BIN" ]]; then
   fail "hub not on PATH"
 fi
 
-secrets() { "$HUB_BIN" secret --name mobissh --format json APPSTORE_CONNECT_KEY_ID APPSTORE_CONNECT_ISSUER_ID APPSTORE_CONNECT_KEY_P8; }
+secrets() { "$HUB_BIN" secret --name mobissh-asc --format json APPSTORE_CONNECT_KEY_ID APPSTORE_CONNECT_ISSUER_ID APPSTORE_CONNECT_KEY_P8; }
 
 log "preflight: App Store Connect auth and app record"
 rc=0
