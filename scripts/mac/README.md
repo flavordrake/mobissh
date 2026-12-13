@@ -91,7 +91,7 @@ scripts/testflight.sh --dry-run   # print the steps, contact nothing
 scripts/testflight.sh             # preflight, sync, archive, export + upload
 ```
 
-Owner prerequisites: an App Store Connect app record for `com.flavordrake.mobissh`; a Team
+Owner prerequisites: an App Store Connect app record for `dev.flavordrake.mobissh`; a Team
 API key (Admin role) in the vault for `mobissh` as `APPSTORE_CONNECT_KEY_ID`,
 `APPSTORE_CONNECT_ISSUER_ID`, `APPSTORE_CONNECT_KEY_P8`; Xcode license accepted on the Mac.
 `scripts/asc.py` runs the read-only preflight first (stdin JSON from `hub secret`; 401/403 or

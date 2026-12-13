@@ -71,7 +71,7 @@ Mac (same hub token model; checkout `MAC_REPO`, shared with `ios-check.sh`; help
 `scripts/lib/mac-hub.sh`). `--dry-run` prints the steps and contacts nothing.
 
 Owner prerequisites:
-- an App Store Connect app record with bundle id `com.flavordrake.mobissh`
+- an App Store Connect app record with bundle id `dev.flavordrake.mobissh`
 - a Team API key with the Admin role, stored in the vault for `mobissh` as
   `APPSTORE_CONNECT_KEY_ID`, `APPSTORE_CONNECT_ISSUER_ID`, `APPSTORE_CONNECT_KEY_P8`
 - the Mac with the Xcode license accepted and Xcode matching macOS

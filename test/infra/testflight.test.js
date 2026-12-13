@@ -146,7 +146,7 @@ test('missing app record stops before any Mac call and names the bundle id', () 
   const r = run([]);
   assert.notStrictEqual(r.status, 0);
   assert.doesNotMatch(fs.readFileSync(calls, 'utf8'), /^(hub acquire|ssh|rsync)/m);
-  assert.match(r.stdout, /create the app in App Store Connect with bundle id com\.flavordrake\.mobissh/);
+  assert.match(r.stdout, /create the app in App Store Connect with bundle id dev\.flavordrake\.mobissh/);
 });
 
 test('asc.py self-test (JWT ES256 signature, 401/403/no-app/ok against a local server)', (t) => {

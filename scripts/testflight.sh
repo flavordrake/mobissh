@@ -31,7 +31,7 @@ MAC_BREW_BIN="${MAC_BREW_BIN:-/opt/homebrew/bin}"
 ASC_TOOL="${ASC_TOOL:-${REPO_ROOT}/scripts/asc.py}"
 PUBSPEC="${TESTFLIGHT_PUBSPEC:-${REPO_ROOT}/native/pubspec.yaml}"
 HUB_BIN="$(command -v hub || true)"
-BUNDLE_ID="com.flavordrake.mobissh"
+BUNDLE_ID="dev.flavordrake.mobissh"
 
 DRY_RUN=0
 [[ "${1:-}" == "--dry-run" ]] && DRY_RUN=1

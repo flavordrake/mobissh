@@ -25,7 +25,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-BUNDLE_ID = "com.flavordrake.mobissh"
+BUNDLE_ID = "dev.flavordrake.mobissh"
 API_BASE = os.environ.get("ASC_API_BASE", "https://api.appstoreconnect.apple.com")
 EXIT_AUTH, EXIT_NO_APP, EXIT_OTHER = 3, 4, 5
 
