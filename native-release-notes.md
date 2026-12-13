@@ -6,6 +6,12 @@ verify". Each bullet: ONE short line, what changed — NOT how to test it. Keep
 internal/test/CI/refactor work OUT. **Update this every release** (gen-apk-install-page.sh
 warns when native/lib has commits newer than this file).
 
+## v0.1.14-dev+214 (2026-12-13): small-screen friendly
+- **UI size setting** (Settings → Display: 85%, 90%, 100%, 115%) scales menus, forms and buttons without touching the terminal font. Handy on small or folded screens. (#1326)
+- **Clear (x) button** on every single-line text field, including passwords.
+- **Hide keyboard:** a key on the key bar hides the keyboard so you can read the screen; tapping the terminal brings it back. On the profile editor, tapping outside a field closes the keyboard too.
+- **Device-test:** try 85% on your smallest screen, clear a field with the x, and hide the keyboard from the key bar.
+
 ## v0.1.14-dev+213 (2026-12-12): backups restore jump hosts again
 - **Restoring a backup now keeps each profile's jump host and its chosen link browser.** Both were silently dropped on restore before. (#1319) **Device-test:** export a backup, restore it, and check that a jump-host profile still connects through its jump host.
 - Groundwork for iPhone (no change on Android): backup import and export use the iPhone Files picker and share sheet, in-app updates are off on iPhone, and tmux is re-attached when you return to the app.
