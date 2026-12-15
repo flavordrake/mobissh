@@ -35,7 +35,7 @@ curl -fsSL https://mobissh.tailbe5094.ts.net/install-macos.sh | sh
 
 The phone app is Android only for now; it is not on the Play Store. The in-app updater only works against the maintainer's install host, so an APK from GitHub is updated by installing the next release over it.
 
-iOS (in progress, TestFlight): iOS suspends the app in the background, so sessions drop and reconnect when you return, re-attaching tmux if the session was attached to it. There is no in-app updater on iOS; TestFlight delivers updates.
+iOS (in progress, TestFlight): iOS suspends the app in the background, so sessions drop and reconnect when you return, re-attaching tmux if the session was attached to it. There is no in-app updater on iOS; TestFlight delivers updates. On a display with a wide side safe area (the iPhone Duo outer screen), a Hide keyboard button sits in that right band while the keyboard is up.
 
 ## Server setup for touch scrolling in tmux
 
