@@ -20,6 +20,7 @@
 #   delegate  ISSUE_NUM [--label L ...]   Label bot, audit comment, prune stale refs
 #   fetch-issues N1,N2,N3 [--out FILE]   Fetch issue bodies to file (default: $MOBISSH_TMPDIR/fetched-issues.md)
 #   release TAG --title T [--notes-file F] [--target SHA] [--prerelease] [ASSET ...]  Create a GitHub release (+ tag) with optional assets
+#   release-upload TAG FILE ...                  Attach assets to an existing release
 #
 # All progress goes to stderr, actionable output to stdout.
 
@@ -474,10 +475,22 @@ case "$CMD" in
     else
       REL_ARGS+=(--generate-notes)
     fi
-    [ -n "$TARGET" ] && REL_ARGS+=(--target "$TARGET")
+    # GitHub rejects an abbreviated sha as target_commitish (HTTP 422): expand it.
+    if [ -n "$TARGET" ]; then
+      FULL_TARGET="$(git rev-parse --verify --quiet "${TARGET}^{commit}")" || FULL_TARGET="$TARGET"
+      REL_ARGS+=(--target "$FULL_TARGET")
+    fi
     $PRERELEASE && REL_ARGS+=(--prerelease)
     echo "Creating release ${TAG} (${TITLE})$($PRERELEASE && echo ' as prerelease')" >&2
     gh release create "${REL_ARGS[@]}" "${ASSETS[@]+"${ASSETS[@]}"}"
+    ;;
+
+  release-upload)
+    # Attach assets to an existing release (e.g. the macOS zip built after the tag).
+    [ $# -ge 2 ] || { echo "Error: release-upload requires TAG FILE..." >&2; exit 1; }
+    TAG="$1"; shift
+    echo "Uploading $# asset(s) to release ${TAG}" >&2
+    gh release upload "$TAG" "$@"
     ;;
 
   *)

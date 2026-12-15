@@ -91,6 +91,25 @@ def preflight(raw):
     return 0, "key_id=%s\nissuer_id=%s\nteam_id=%s" % (key_id, issuer_id, team)
 
 
+def encryption(raw):
+    """List the app's export-compliance declarations (not secret: state, exempt, code)."""
+    key_id, issuer_id, p8 = load_secrets(raw)
+    token = make_jwt(key_id, issuer_id, p8)
+    try:
+        apps = api_get("/v1/apps?filter[bundleId]=" + urllib.parse.quote(BUNDLE_ID), token)
+        if not apps.get("data"):
+            return EXIT_NO_APP, "no App Store Connect app record for " + BUNDLE_ID
+        decls = api_get("/v1/appEncryptionDeclarations?filter[app]=" + apps["data"][0]["id"], token)
+    except urllib.error.HTTPError as e:
+        return (EXIT_AUTH if e.code in (401, 403) else EXIT_OTHER), "App Store Connect HTTP %d" % e.code
+    except (urllib.error.URLError, OSError) as e:
+        return EXIT_OTHER, "App Store Connect unreachable: %s" % e
+    keys = ("appEncryptionDeclarationState", "usesEncryption", "exempt", "containsProprietaryCryptography",
+            "containsThirdPartyCryptography", "availableOnFrenchStore", "codeValue", "createdDate")
+    lines = [" ".join("%s=%s" % (k, d.get("attributes", {}).get(k)) for k in keys) for d in decls.get("data", [])]
+    return 0, "\n".join(lines) or "no encryption declarations"
+
+
 def self_test():
     import http.server
     import threading
@@ -174,7 +193,11 @@ def main(argv):
     if argv[1:] == ["p8"]:
         sys.stdout.write(load_secrets(sys.stdin.read())[2])
         return 0
-    print("usage: asc.py preflight|p8|--self-test (secrets JSON on stdin)", file=sys.stderr)
+    if argv[1:] == ["encryption"]:
+        rc, msg = encryption(sys.stdin.read())
+        print(msg, file=sys.stdout if rc == 0 else sys.stderr)
+        return rc
+    print("usage: asc.py preflight|encryption|p8|--self-test (secrets JSON on stdin)", file=sys.stderr)
     return 2
 
 
