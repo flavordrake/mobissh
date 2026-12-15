@@ -1103,11 +1103,15 @@ void main() {
   });
 
   group('#798 — header gestures: flick-dock + hold-to-position', () {
+    // #1335: the panel's Positioned sits inside a Positioned.fill wrapper;
+    // `.first` is the nearest ancestor, i.e. the panel's own.
     Positioned positioned(WidgetTester tester) => tester.widget<Positioned>(
-      find.ancestor(
-        of: find.byKey(const Key('compose-bar')),
-        matching: find.byType(Positioned),
-      ),
+      find
+          .ancestor(
+            of: find.byKey(const Key('compose-bar')),
+            matching: find.byType(Positioned),
+          )
+          .first,
     );
 
     testWidgets('flick UP on the header docks the panel to the TOP', (
