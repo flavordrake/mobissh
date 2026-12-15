@@ -38,6 +38,7 @@ import '../util/large_landscape.dart';
 import 'compose_bar.dart';
 import 'ghostty_terminal_view.dart';
 import 'host_key_review.dart';
+import 'ios_right_gutter.dart';
 import 'keybar.dart';
 import 'session_menu.dart';
 import 'session_route_details.dart';
@@ -165,8 +166,14 @@ class TerminalScreen extends ConsumerWidget {
           ref.read(composeBarVisibleProvider.notifier).toggle(),
     );
 
+    // #1334: the gutter reads the OUTER insets (SafeArea consumes the right
+    // band for the terminal), so capture them here and re-supply below.
+    final outerMq = MediaQuery.of(context);
+
     return Scaffold(
-      body: SafeArea(
+      body: Stack(
+        children: [
+          SafeArea(
         child: Stack(
           children: [
             // #1258: one-time "Update B available" snackbar over a session.
@@ -228,6 +235,13 @@ class TerminalScreen extends ConsumerWidget {
               ),
           ],
         ),
+      ),
+          // #1334: right-band controls (iOS, wide side inset, keyboard up).
+          MediaQuery(
+            data: outerMq,
+            child: IosRightGutter(sessionId: activeEntry.id),
+          ),
+        ],
       ),
     );
   }
