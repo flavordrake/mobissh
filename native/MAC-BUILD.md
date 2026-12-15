@@ -12,6 +12,14 @@ runner scaffolding + entitlements are committed. iOS device builds are a separat
 signing-gated effort (paid Apple account + provisioning) and are **out of scope**
 here — this pipeline ships the **macOS desktop app** only.
 
+The minimum macOS is **12.0** (the lowest Xcode 27 accepts; `native/macos/Podfile` pins every
+pod to it). The CocoaPods integration (`Podfile`, the Pods includes in
+`Flutter/Flutter-{Debug,Release}.xcconfig`, the `Pods` references in `Runner.xcodeproj` and
+`Runner.xcworkspace`) is committed. The build is arm64-only (`ARCHS = arm64` in the Flutter
+xcconfigs: Xcode 27's `lipo -verify_arch` rejects a two-arch check, so a universal build fails).
+The integration is committed, so a build leaves the checkout clean; `Podfile.lock` and
+`Pods/` are generated and not tracked.
+
 ## The split: build on the Mac, publish on fd-dev
 
 Publishing means landing the artifact in fd-dev's persistent bind-mounted
