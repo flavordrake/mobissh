@@ -6,6 +6,13 @@ verify". Each bullet: ONE short line, what changed — NOT how to test it. Keep
 internal/test/CI/refactor work OUT. **Update this every release** (gen-apk-install-page.sh
 warns when native/lib has commits newer than this file).
 
+## v0.1.14-rc.1+215 (2026-12-15): release candidate 1 for 0.1.14
+- **Release candidate for 0.1.14.** Everything since 0.1.13 (backups keep jump hosts, the UI size setting, clear buttons, the hide-keyboard key), plus:
+- **Typing box stays on screen:** long text scrolls inside the box instead of pushing it off the top on small screens. (#1335)
+- **iPhone:** first TestFlight build. On the iPhone Duo's outer screen a hide-keyboard button sits in the right-hand band while the keyboard is up. (#1334)
+- **Security fixes from the release audit:** on iPhone, returning to the app re-attaches tmux only, never re-running the rest of a profile's start command.
+- **Acceptance:** install it, connect, use tmux and links, paste a long command, export a backup on Android and import it on iPhone. If it all works, this becomes the final 0.1.14.
+
 ## v0.1.14-dev+214 (2026-12-13): small-screen friendly
 - **UI size setting** (Settings → Display: 85%, 90%, 100%, 115%) scales menus, forms and buttons without touching the terminal font. Handy on small or folded screens. (#1326)
 - **Clear (x) button** on every single-line text field, including passwords.
