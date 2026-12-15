@@ -263,6 +263,33 @@ void main() {
       expect(sent, ['echo hi\n']);
     });
 
+    for (final cmd in [
+      'tmux a; echo x',
+      'tmux a && x',
+      'tmux a | cat',
+      'tmux a `id`',
+      'tmux a \$(id)',
+      'tmux a > /tmp/x',
+      'tmux new -A -s main && make release',
+    ]) {
+      test('iOS: compound initial command is NOT re-sent: $cmd', () async {
+        final r = InitialCommandRunner(reattachOnReconnect: true);
+        addTearDown(r.dispose);
+        r.arm(sessionId: sid, proxy: proxy, command: cmd);
+        await state(SshSessionState.connected);
+        await shellReady();
+        await suspendAndReconnect();
+        expect(sent, ['$cmd\n'], reason: 'sent once, never replayed');
+      });
+    }
+
+    test('single-attach check rejects trailing commands', () {
+      expect(isSingleTmuxAttachCommand('tmux attach -t main'), isTrue);
+      expect(isSingleTmuxAttachCommand('exec tmux new -A -s main'), isTrue);
+      expect(isSingleTmuxAttachCommand('tmux a; echo x'), isFalse);
+      expect(isSingleTmuxAttachCommand('tmux a\nrm x'), isFalse);
+    });
+
     test('default (Android): tmux attach is not re-sent', () async {
       final r = InitialCommandRunner();
       addTearDown(r.dispose);

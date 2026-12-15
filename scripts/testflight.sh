@@ -117,6 +117,12 @@ TEAM_ID="$(sed -n 's/^team_id=//p' "${OUT}/preflight.txt")"
 if [[ -z "$KEY_ID" || -z "$ISSUER_ID" || -z "$TEAM_ID" ]]; then
   fail "preflight output incomplete (key_id, issuer_id, team_id needed)"
 fi
+# These are interpolated into the remote bash -c string and a sed expression: shape-check first.
+[[ "$TEAM_ID" =~ ^[A-Z0-9]{1,20}$ ]] || fail "TEAM_ID from preflight has an unexpected shape (want [A-Z0-9]{1,20})"
+[[ "$KEY_ID" =~ ^[A-Z0-9]{1,20}$ ]] || fail "KEY_ID from preflight has an unexpected shape (want [A-Z0-9]{1,20})"
+shopt -s nocasematch
+[[ "$ISSUER_ID" =~ ^[0-9a-f-]{36}$ ]] || { shopt -u nocasematch; fail "ISSUER_ID from preflight has an unexpected shape (want a UUID)"; }
+shopt -u nocasematch
 note "PASS: preflight (team ${TEAM_ID})"
 
 log "sync -> ${MAC_SSH}:${MAC_REPO}"
