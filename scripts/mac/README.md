@@ -101,6 +101,16 @@ token model and `MAC_REPO` as `ios-check.sh` (shared helpers: `scripts/lib/mac-h
 `-authenticationKeyPath`. Build number = the `+B` of `native/pubspec.yaml`. Results in
 `test-history/testflight/<timestamp>/`.
 
+`ghostty.framework` is not App Store valid as shipped (#1317): libghostty's prebuilt Zig-linked
+dylib has `minos 17.0` (the app is 16.0, the framework Info.plist 13.0) and no
+`LC_ENCRYPTION_INFO_64`. No libghostty release (0.0.9 to 0.0.13) ships a static archive or
+a clean iOS binary, and Zig cannot emit the command, so the archive step runs
+`scripts/ios-fix-ghostty-framework.py` on the archived `Runner.app` before export: it lowers
+`minos` to the app's `MinimumOSVersion`, appends `LC_ENCRYPTION_INFO_64` (cryptid 0, like
+Apple's ld) in the header padding and fixes the framework `Info.plist`. The step prints
+`otool`/`plutil` evidence into `archive.log`. Remove it once libghostty links iOS with Apple's
+toolchain.
+
 Unverified: all of it against the real Mac and App Store Connect (Mac down, key 401 at
 writing); only stubbed tests (`test/infra/testflight.test.js`, `scripts/asc.py --self-test`) ran.
 

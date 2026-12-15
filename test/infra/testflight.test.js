@@ -159,3 +159,19 @@ test('asc.py self-test (JWT ES256 signature, 401/403/no-app/ok against a local s
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /self-test ok/);
 });
+
+test('ios-fix-ghostty-framework.py self-test (minos, LC_ENCRYPTION_INFO_64, fat wrapper, plist)', () => {
+  const r = spawnSync(path.join(ROOT, 'scripts', 'ios-fix-ghostty-framework.py'), ['--self-test'], { encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /self-test ok/);
+});
+
+test('the archive step patches ghostty.framework before export and prints the evidence', () => {
+  const r = run([]);
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  const lines = fs.readFileSync(calls, 'utf8').split('\n');
+  const arch = lines.find((l) => l.includes('xcodebuild archive'));
+  assert.match(arch, /ios-fix-ghostty-framework\.py .*Runner\.app/);
+  assert.match(arch, /otool -l .*ghostty\.framework\/ghostty/);
+  assert.ok(arch.indexOf('xcodebuild archive') < arch.indexOf('ios-fix-ghostty-framework'));
+});

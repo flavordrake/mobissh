@@ -78,7 +78,10 @@ Owner prerequisites:
 
 Order: preflight (`scripts/asc.py`, read-only `GET /v1/apps?filter[bundleId]=...`; a 401/403 or
 a missing app record stops the run before any Mac call, no retry) -> sync -> `flutter build ios
---release --no-codesign` + `xcodebuild archive` (`CODE_SIGNING_ALLOWED=NO`) -> `xcodebuild
+--release --no-codesign` + `xcodebuild archive` (`CODE_SIGNING_ALLOWED=NO`) ->
+`scripts/ios-fix-ghostty-framework.py` on the archived app (libghostty's prebuilt dylib has
+`minos 17.0` and no `LC_ENCRYPTION_INFO_64`, both rejected by App Store Connect; see
+`scripts/mac/README.md`) -> `xcodebuild
 -exportArchive` with `native/ios/ExportOptions.plist` (team id filled in from the API). The
 version is `native/pubspec.yaml`: `x.y.z` is CFBundleShortVersionString (stage stripped), `+B`
 is CFBundleVersion. The key reaches xcodebuild only as a `.p8` piped over ssh into a
