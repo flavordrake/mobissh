@@ -26,11 +26,13 @@ function stub(name, body) {
 }
 
 // asc stub: exit code per ASC_RC; preflight prints the identifiers, p8 prints the marker.
-function ascStub(rc) {
+const GOOD_ISS = '69a6de70-03db-47e3-e053-5b8c7c11a4d1';
+
+function ascStub(rc, ids = { key: 'KID1', iss: GOOD_ISS, team: 'TEAM123' }) {
   stub('asc', `echo "asc $*" >> "${calls}"
 cat > /dev/null
 case "$1" in
-  preflight) if [ ${rc} -eq 0 ]; then printf 'key_id=KID1\\nissuer_id=ISS1\\nteam_id=TEAM123\\n'; else echo "stub failure" >&2; fi; exit ${rc};;
+  preflight) if [ ${rc} -eq 0 ]; then printf 'key_id=${ids.key}\\nissuer_id=${ids.iss}\\nteam_id=${ids.team}\\n'; else echo "stub failure" >&2; fi; exit ${rc};;
   p8) printf '%s' '${P8}';;
 esac`);
 }
@@ -113,7 +115,7 @@ test('full run: tokens lead every remote call, order is preflight, sync, archive
   assert.deepStrictEqual([...order].sort((a, b) => a - b), order);
   const exp = sshLines[2];
   assert.match(exp, /-authenticationKeyPath/);
-  assert.match(exp, /-authenticationKeyID KID1 -authenticationKeyIssuerID ISS1/);
+  assert.match(exp, /-authenticationKeyID KID1 -authenticationKeyIssuerID 69a6de70-03db-47e3-e053-5b8c7c11a4d1/);
   assert.match(exp, /s\/__TEAM_ID__\/TEAM123\//);
   assert.match(exp, /trap "rm -rf \$K" EXIT/);
   assert.match(exp, /umask 077/);
@@ -171,3 +173,18 @@ test('the archive step swaps in the Apple-linked ghostty binary before export', 
   assert.ok(arch.indexOf('xcodebuild archive') < arch.indexOf('build-libghostty-vt-ios.sh'));
   assert.ok(!arch.includes('ios-fix-ghostty-framework'), 'the header patch is gone');
 });
+
+for (const [label, ids] of [
+  ['team id with a quote', { key: 'KID1', iss: GOOD_ISS, team: "T';id;'" }],
+  ['key id with a space', { key: 'K ID', iss: GOOD_ISS, team: 'TEAM123' }],
+  ['lowercase key id', { key: 'kid1', iss: GOOD_ISS, team: 'TEAM123' }],
+  ['issuer id not a uuid', { key: 'KID1', iss: 'x$(id)', team: 'TEAM123' }],
+]) {
+  test(`preflight identifiers are validated before any Mac call: ${label}`, () => {
+    ascStub(0, ids);
+    const r = run([]);
+    assert.notStrictEqual(r.status, 0);
+    assert.match(r.stdout, /FAIL: .*(TEAM_ID|KEY_ID|ISSUER_ID)/);
+    assert.doesNotMatch(fs.readFileSync(calls, 'utf8'), /^(hub acquire|ssh|rsync)/m);
+  });
+}

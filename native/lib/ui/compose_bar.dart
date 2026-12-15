@@ -88,6 +88,11 @@ class ComposeBar extends ConsumerStatefulWidget {
 }
 
 class _ComposeBarState extends ConsumerState<ComposeBar> {
+  /// Designed panel height (logical px): tall enough for the header + the
+  /// 6-button action rail (#797/#819) without clipping. Shrunk, never grown,
+  /// when the screen cannot fit it (#1335).
+  static const double _panelHeight = 352.0;
+
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
 
@@ -454,43 +459,59 @@ class _ComposeBarState extends ConsumerState<ComposeBar> {
 
     // Panel width: most of the screen, capped so it reads as a panel.
     final panelWidth = size.width - 24;
-    // Tall enough for the top header (#819: drag grip + flush-right Fix/Copy/
-    // Paste pill row, no separate pill band) + the 6-button vertical action rail
-    // (#797: ▲/▼ history recall, then close/clear/commit/submit) WITHOUT
-    // overflow — an overflowing Column under Clip.antiAlias clips the bottom
-    // buttons so their taps don't land. #819 folded the old standalone pill band
-    // into the header, reclaiming that vertical space for the text field.
-    const panelHeight = 352.0;
-    const margin = 12.0;
     final left = (size.width - panelWidth) / 2;
+    const margin = 12.0;
 
-    // #610: anchor to a FIXED margin from the docked edge — do NOT chase the
-    // keyboard inset. The old `height - keyboardInset - panelHeight` math put
-    // the panel off-screen when the keyboard was hidden and let it cover the
-    // session bar. Top dock = fixed top margin; bottom dock = above the session
-    // bar (bottomReserve) by a fixed margin. The OS keeps the focused field
-    // reachable; the panel's ANCHOR stays put regardless of keyboard state.
-    final double? topPos;
-    final double? bottomPos;
-    switch (_dock) {
-      case ComposeDock.top:
-        topPos = margin;
-        bottomPos = null;
-      case ComposeDock.bottom:
-        topPos = null;
-        bottomPos = widget.bottomReserve + margin;
-      case ComposeDock.free:
-        // #798: hold-drag pinned the panel to an exact top offset — no snap.
-        topPos = _freeTop ?? margin;
-        bottomPos = null;
-    }
+    // #1335: the height is capped to the space the Stack really has (already net
+    // of safe-area and keyboard, since Scaffold/SafeArea shrink it) minus the
+    // bottom chrome, so a small screen (iPhone Duo outer display) never pushes
+    // the top edge off-screen. Long text scrolls inside the field instead.
+    // Positioned.fill + LayoutBuilder is needed to read those constraints; the
+    // inner Stack only hit-tests its panel, so the terminal stays tappable.
+    return Positioned.fill(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final room = constraints.maxHeight - widget.bottomReserve - 2 * margin;
+          final panelHeight = room.clamp(0.0, _panelHeight);
+          // #610: anchor to a FIXED margin from the docked edge — do NOT chase
+          // the keyboard inset. Top dock = fixed top margin; bottom dock = above
+          // the session bar (bottomReserve) by a fixed margin.
+          final double? topPos;
+          final double? bottomPos;
+          switch (_dock) {
+            case ComposeDock.top:
+              topPos = margin;
+              bottomPos = null;
+            case ComposeDock.bottom:
+              topPos = null;
+              bottomPos = widget.bottomReserve + margin;
+            case ComposeDock.free:
+              // #798: hold-drag pinned the panel to an exact top offset — no
+              // snap; #1335: clamped so the whole panel stays on screen.
+              topPos = (_freeTop ?? margin).clamp(
+                0.0,
+                (constraints.maxHeight - panelHeight).clamp(0.0, double.infinity),
+              );
+              bottomPos = null;
+          }
+          return Stack(
+            children: [
+              Positioned(
+                left: left,
+                top: topPos,
+                bottom: bottomPos,
+                width: panelWidth,
+                child: _buildPanel(theme, size, panelHeight),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 
-    return Positioned(
-      left: left,
-      top: topPos,
-      bottom: bottomPos,
-      width: panelWidth,
-      child: Material(
+  Widget _buildPanel(ThemeData theme, Size size, double panelHeight) {
+    return Material(
         key: const Key('compose-bar'),
         elevation: 12,
         color: theme.colorScheme.surfaceContainerHigh,
@@ -604,8 +625,7 @@ class _ComposeBarState extends ConsumerState<ComposeBar> {
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -830,62 +850,73 @@ class _ActionRail extends StatelessWidget {
     return Padding(
       key: const Key('compose-bar-rail'),
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          // #797: recall older (▲) / newer (▼) sent commands into the compose
-          // buffer without sending. Disabled when the session has no history.
-          IconButton(
-            key: const Key('compose-bar-history-up'),
-            tooltip: 'Recall older sent command',
-            visualDensity: VisualDensity.compact,
-            iconSize: 20,
-            icon: const Icon(Icons.keyboard_arrow_up),
-            onPressed: hasHistory ? onHistoryUp : null,
+      // #1335: on a short panel the rail scrolls instead of overflowing; on a
+      // tall one it still spreads (minHeight + spaceBetween).
+      child: LayoutBuilder(
+        builder: (context, c) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: c.maxHeight),
+            child: IntrinsicHeight(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  // #797: recall older (▲) / newer (▼) sent commands into the compose
+                  // buffer without sending. Disabled when the session has no history.
+                  IconButton(
+                    key: const Key('compose-bar-history-up'),
+                    tooltip: 'Recall older sent command',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    icon: const Icon(Icons.keyboard_arrow_up),
+                    onPressed: hasHistory ? onHistoryUp : null,
+                  ),
+                  IconButton(
+                    key: const Key('compose-bar-history-down'),
+                    tooltip: 'Recall newer sent command',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    icon: const Icon(Icons.keyboard_arrow_down),
+                    onPressed: hasHistory ? onHistoryDown : null,
+                  ),
+                  IconButton(
+                    key: const Key('compose-bar-close'),
+                    tooltip: 'Hide compose bar',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    icon: const Icon(Icons.close),
+                    onPressed: onClose,
+                  ),
+                  IconButton(
+                    key: const Key('compose-bar-clear'),
+                    tooltip: 'Clear',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    icon: const Icon(Icons.backspace_outlined),
+                    onPressed: hasText ? onClear : null,
+                  ),
+                  IconButton(
+                    key: const Key('compose-bar-commit'),
+                    tooltip: 'Send text (no Enter)',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 22,
+                    color: theme.colorScheme.primary,
+                    icon: const Icon(Icons.check),
+                    onPressed: hasText ? onCommit : null,
+                  ),
+                  IconButton(
+                    key: const Key('compose-bar-submit'),
+                    tooltip: 'Send text + Enter',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 22,
+                    color: theme.colorScheme.primary,
+                    icon: const Icon(Icons.keyboard_return),
+                    onPressed: onSubmit,
+                  ),
+                ],
+              ),
+            ),
           ),
-          IconButton(
-            key: const Key('compose-bar-history-down'),
-            tooltip: 'Recall newer sent command',
-            visualDensity: VisualDensity.compact,
-            iconSize: 20,
-            icon: const Icon(Icons.keyboard_arrow_down),
-            onPressed: hasHistory ? onHistoryDown : null,
-          ),
-          IconButton(
-            key: const Key('compose-bar-close'),
-            tooltip: 'Hide compose bar',
-            visualDensity: VisualDensity.compact,
-            iconSize: 20,
-            icon: const Icon(Icons.close),
-            onPressed: onClose,
-          ),
-          IconButton(
-            key: const Key('compose-bar-clear'),
-            tooltip: 'Clear',
-            visualDensity: VisualDensity.compact,
-            iconSize: 20,
-            icon: const Icon(Icons.backspace_outlined),
-            onPressed: hasText ? onClear : null,
-          ),
-          IconButton(
-            key: const Key('compose-bar-commit'),
-            tooltip: 'Send text (no Enter)',
-            visualDensity: VisualDensity.compact,
-            iconSize: 22,
-            color: theme.colorScheme.primary,
-            icon: const Icon(Icons.check),
-            onPressed: hasText ? onCommit : null,
-          ),
-          IconButton(
-            key: const Key('compose-bar-submit'),
-            tooltip: 'Send text + Enter',
-            visualDensity: VisualDensity.compact,
-            iconSize: 22,
-            color: theme.colorScheme.primary,
-            icon: const Icon(Icons.keyboard_return),
-            onPressed: onSubmit,
-          ),
-        ],
+        ),
       ),
     );
   }
