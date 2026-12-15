@@ -101,18 +101,42 @@ token model and `MAC_REPO` as `ios-check.sh` (shared helpers: `scripts/lib/mac-h
 `-authenticationKeyPath`. Build number = the `+B` of `native/pubspec.yaml`. Results in
 `test-history/testflight/<timestamp>/`.
 
-`ghostty.framework` is not App Store valid as shipped (#1317): libghostty's prebuilt Zig-linked
-dylib has `minos 17.0` (the app is 16.0, the framework Info.plist 13.0) and no
-`LC_ENCRYPTION_INFO_64`. No libghostty release (0.0.9 to 0.0.13) ships a static archive or
-a clean iOS binary, and Zig cannot emit the command, so the archive step runs
-`scripts/ios-fix-ghostty-framework.py` on the archived `Runner.app` before export: it lowers
-`minos` to the app's `MinimumOSVersion`, appends `LC_ENCRYPTION_INFO_64` (cryptid 0, like
-Apple's ld) in the header padding and fixes the framework `Info.plist`. The step prints
-`otool`/`plutil` evidence into `archive.log`. Remove it once libghostty links iOS with Apple's
-toolchain.
+`ghostty.framework` is not App Store valid as shipped (#1317, #1331): libghostty 0.0.9's
+prebuilt iOS dylib is linked by Zig, which puts `__text` at file offset 3824 inside the first 16KB
+page ("Mismatched Encryption Extents"; Apple's ld pads so `__text` and `cryptoff` are both 16384),
+has `minos 17.0` (the app is 16.0) and no `LC_ENCRYPTION_INFO_64`. A header patch cannot move
+code, so the archive step runs `scripts/mac/build-libghostty-vt-ios.sh install <Runner.app>` on
+the archived app before export. The script (idempotent, work dir `~/code/mobissh-libghostty`,
+override `LIBGHOSTTY_WORK`):
 
-Unverified: all of it against the real Mac and App Store Connect (Mac down, key 401 at
-writing); only stubbed tests (`test/infra/testflight.test.js`, `scripts/asc.py --self-test`) ran.
+- fetches pinned, checksum-verified Zig 0.15.2 (user-local, no brew) and the Ghostty source at
+  the commit libghostty 0.0.9 builds from (`ghostty.version`, `10c6121458c8`);
+- builds `libghostty-vt.a` for `aarch64-ios.16.0` (`zig build -Demit-lib-vt=true`; the Zig-linked
+  shared lib step is dropped, see below) and links it with
+  `clang -dynamiclib -target arm64-apple-ios16.0 -Wl,-all_load` into the framework binary,
+  exporting `_ghostty_*` only; it depends on libSystem alone, like the prebuilt;
+- fails unless every `ghostty_*` symbol of the binary being replaced is still exported (135 of
+  135), then swaps the binary in, keeps its install name, sets the framework `Info.plist`
+  `MinimumOSVersion` to the app's, re-signs ad hoc (export re-signs for real) and prints the
+  `otool` evidence: `__text` at 16384, `LC_ENCRYPTION_INFO_64` cryptoff 16384 cryptid 0,
+  `LC_BUILD_VERSION` minos 16.0.
+
+Two build workarounds, both in the script: Zig 0.15.2 cannot link its own build runner on this
+Mac (every installed macOS SDK, 26.x and 27.x, lists libSystem for arm64e only), so an `xcrun`
+shim on PATH for the zig build fails the macOS `--show-sdk-path` query and Zig uses its bundled
+libSystem stub; and the pinned `build.zig` always also builds the shared lib, whose libcxx
+compile fails against the iOS 27 SDK headers (`INFINITY` undeclared), so the one install line for
+it is replaced by `_ = libghostty_vt_shared;` (the script fails if that line is not exactly
+there, so a pin bump cannot skip it silently). Simulator builds keep libghostty's prebuilt
+simulator slice. Integration is in the archive step, not the libghostty build hook: the hook has
+no user-define for a local prebuilt (`source: compile` only rebuilds with Zig's linker).
+
+Verified on the Mac 2026-12-15 against a fresh archive: layout and symbols as above,
+`codesign --verify --strict` passes, `flutter build ios --release --no-codesign` and
+`xcodebuild archive` pass, `scripts/ios-check.sh --build-only` passes. Not yet verified: the
+export/upload to App Store Connect (`scripts/testflight.sh` end to end); stubbed tests
+(`test/infra/testflight.test.js`, `test/infra/libghostty-ios.test.js`, `scripts/asc.py --self-test`)
+cover the scripts.
 
 ## Verified status (2026-12-12, first run on a Mac)
 
