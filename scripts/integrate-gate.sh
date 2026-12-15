@@ -154,7 +154,10 @@ fi
 
 # Gate 2: ESLint over the JS that is left
 log "Gate 2/3: ESLint..."
-if npx eslint server/ server-feedback/ public/ test/ 2>&1; then
+# Only git-tracked files: untracked leftovers in a checkout (e.g. retired PWA build
+# output in public/) are not the candidate's code and must not fail its gate.
+mapfile -t LINT_FILES < <(git ls-files -- 'server/*.js' 'server-feedback/*.js' 'public/*.js' 'test/*.js' 'server/*.mjs' 'test/*.mjs')
+if [ "${#LINT_FILES[@]}" -eq 0 ] || npx eslint "${LINT_FILES[@]}" 2>&1; then
   LINT_RESULT="pass"
   ok "eslint: pass"
 else

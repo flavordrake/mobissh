@@ -723,15 +723,18 @@ class InitialCommandRunner {
     proxy.sendInput(Uint8List.fromList(utf8.encode('${command.commandLine}\n')));
     if (command is TmuxAttach) {
       markTmuxAttached(sessionId, command.name, proxy);
-      _rememberAttach(sessionId, proxy, command.commandLine);
+      // Canonical form built from the validated name, never the sent text.
+      _rememberAttach(
+          sessionId, proxy, 'tmux new-session -A -s ${command.name}');
     }
   }
 
   /// A tmux-attach command that was just sent; re-send it on each LATER
   /// shell-ready (a reconnect re-opened the shell) when [reattachOnReconnect].
-  /// A command that is not a tmux attach is never repeated.
+  /// Only a single attach command is repeated (never `tmux a; ./deploy.sh`):
+  /// a profile's raw text must pass [isSingleTmuxAttachCommand].
   void _rememberAttach(String sessionId, SshSessionProxy proxy, String cmd) {
-    if (!reattachOnReconnect || !isTmuxAttachCommand(cmd)) return;
+    if (!reattachOnReconnect || !isSingleTmuxAttachCommand(cmd)) return;
     _reattachSubs.remove(sessionId)?.cancel();
     // Added while the current shell-ready is being delivered: a broadcast
     // stream does not deliver that in-flight event to it, so it only sees
@@ -793,6 +796,13 @@ class InitialCommandRunner {
 bool isTmuxAttachCommand(String cmd) => RegExp(
       r'^\s*(exec\s+)?tmux\s+(?:(?:a|at|attach|attach-session)(?:\s|$)|new(?:-session)?\s(?:.*\s)?-A\b)',
     ).hasMatch(cmd);
+
+/// [isTmuxAttachCommand] AND nothing else: every token is a plain word, so no
+/// `;`, `&`, `|`, backtick, `$(`, redirect or newline can ride along and be
+/// replayed on each resume (0.1.14 audit).
+bool isSingleTmuxAttachCommand(String cmd) =>
+    isTmuxAttachCommand(cmd) &&
+    RegExp(r'^[ \t]*(exec[ \t]+)?tmux([ \t]+[A-Za-z0-9_.:@%=+-]+)*[ \t]*$').hasMatch(cmd);
 
 /// App-wide [InitialCommandRunner]. A single instance so the once-only guard
 /// survives form rebuilds and the "New session" push/pop lifecycle — a new

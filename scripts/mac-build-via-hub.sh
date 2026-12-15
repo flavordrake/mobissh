@@ -106,7 +106,7 @@ log "building on ${MAC_SSH} (repo ${MAC_REPO})"
 # main has moved on); the checkout returns to main afterwards so the next plain
 # build's `git pull --ff-only` still works.
 if [[ -n "${MAC_REF:-}" ]]; then
-  [[ "$MAC_REF" =~ ^[A-Za-z0-9._+/-]+$ ]] || { err "MAC_REF has unexpected characters: ${MAC_REF}"; exit 1; }
+  [[ "$MAC_REF" =~ ^[A-Za-z0-9._+/][A-Za-z0-9._+/-]*$ ]] || { err "MAC_REF has unexpected characters: ${MAC_REF}"; exit 1; }
   log "building ref ${MAC_REF}"
   REMOTE_GIT="git checkout main; git pull --ff-only; git fetch --tags origin; git checkout --detach ${MAC_REF}; trap \"git checkout main\" EXIT"
 else
