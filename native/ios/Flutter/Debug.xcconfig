@@ -1,1 +1,7 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
 #include "Generated.xcconfig"
+// Xcode 27's lipo rejects `-verify_arch arm64 x86_64` (multiple archs), which Flutter's
+// simulator Flutter.framework thinning step runs, failing with "Exited with status code 255".
+// The simulator host is Apple Silicon, so build arm64 only.
+ARCHS[sdk=iphonesimulator*] = arm64
+EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64
