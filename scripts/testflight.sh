@@ -4,7 +4,8 @@
 # Mac access follows scripts/lib/mac-hub.sh (hub capability, one token per remote call).
 # Steps: preflight App Store Connect auth (read-only API call, BEFORE any Mac work) ->
 #        sync the tree -> flutter build ios --release --no-codesign + xcodebuild archive
-#        (CODE_SIGNING_ALLOWED=NO) -> xcodebuild -exportArchive (destination upload,
+#        (CODE_SIGNING_ALLOWED=NO) -> scripts/ios-fix-ghostty-framework.py on the archived app
+#        (App Store validity of ghostty.framework, #1317) -> xcodebuild -exportArchive (destination upload,
 #        automatic signing via the API key).
 # Version: native/pubspec.yaml `x.y.z[-STAGE]+B` -> CFBundleShortVersionString x.y.z,
 #          CFBundleVersion B (the global, strictly increasing build ordinal).
@@ -66,7 +67,13 @@ BUILD_NUMBER="${BASH_REMATCH[3]}"
 # Mac PATH: a non-interactive ssh has no Homebrew bin (flutter, cocoapods).
 REMOTE_ENV="export PATH=${MAC_BREW_BIN}:\$PATH; export LANG=en_US.UTF-8; cd ${MAC_REPO}/native"
 ARCHIVE="build/ios/MobiSSH.xcarchive"
-ARCHIVE_CMD="bash -c '${REMOTE_ENV}; flutter pub get && flutter build ios --release --no-codesign --build-name ${SHORT_VERSION} --build-number ${BUILD_NUMBER} && xcodebuild archive -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release -archivePath ${ARCHIVE} CODE_SIGNING_ALLOWED=NO'"
+# ghostty.framework (libghostty's Zig-linked prebuilt dylib) is not App Store valid as shipped: minos 17
+# vs the app's 16, no LC_ENCRYPTION_INFO_64. Patch the archived copy before export re-signs it, then
+# print the evidence (Mac Python 3.9; /usr/bin first so Homebrew python cannot shadow it).
+APP="${ARCHIVE}/Products/Applications/Runner.app"
+GFW="${APP}/Frameworks/ghostty.framework"
+FIX_CMD="/usr/bin/python3 -I ../scripts/ios-fix-ghostty-framework.py ${APP} && otool -l ${GFW}/ghostty | grep -A4 -E LC_ENCRYPTION_INFO\\|LC_BUILD_VERSION && plutil -p ${GFW}/Info.plist"
+ARCHIVE_CMD="bash -c '${REMOTE_ENV}; flutter pub get && flutter build ios --release --no-codesign --build-name ${SHORT_VERSION} --build-number ${BUILD_NUMBER} && xcodebuild archive -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release -archivePath ${ARCHIVE} CODE_SIGNING_ALLOWED=NO && ${FIX_CMD}'"
 # The .p8 arrives on this command's stdin. The team id is not a secret.
 # Export runs with Apple's tools first on PATH: Homebrew rsync 3.4 rejects
 # openrsync's --extended-attributes and export fails "Copy failed" (onetap-ios,
@@ -81,7 +88,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   note "DRY-RUN: nothing is contacted. Steps in order:"
   note "1. preflight: hub secret --name mobissh-asc APPSTORE_CONNECT_* | asc.py preflight (GET /v1/apps?filter[bundleId]=${BUNDLE_ID}; team id from the API)"
   note "2. sync: hub acquire; ssh ${MAC_SSH} mkdir -p ${MAC_REPO}; hub acquire; rsync to ${MAC_SSH}:${MAC_REPO}/"
-  note "3. archive: hub acquire; ssh ${MAC_SSH} flutter build ios --release --no-codesign --build-name ${SHORT_VERSION} --build-number ${BUILD_NUMBER}; xcodebuild archive CODE_SIGNING_ALLOWED=NO"
+  note "3. archive: hub acquire; ssh ${MAC_SSH} flutter build ios --release --no-codesign --build-name ${SHORT_VERSION} --build-number ${BUILD_NUMBER}; xcodebuild archive CODE_SIGNING_ALLOWED=NO; ios-fix-ghostty-framework.py on the archived app (minos, LC_ENCRYPTION_INFO_64, Info.plist) and print otool/plutil evidence"
   note "4. export+upload: hub acquire; hub secret | asc.py p8 | ssh ${MAC_SSH} (key to a umask 077 dir, trap EXIT removes it); xcodebuild -exportArchive -allowProvisioningUpdates -authenticationKeyPath"
   note "results: ${OUT}"
   exit 0
