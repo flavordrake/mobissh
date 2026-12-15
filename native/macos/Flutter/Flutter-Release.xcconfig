@@ -1,2 +1,6 @@
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
 #include "ephemeral/Flutter-Generated.xcconfig"
+// Xcode 27 lipo rejects `-verify_arch arm64 x86_64` (multiple archs) in the Flutter assemble step,
+// failing with "does not contain architectures". The fleet Mac is Apple Silicon: arm64 only.
+ARCHS = arm64
+EXCLUDED_ARCHS = x86_64
