@@ -6,6 +6,10 @@ verify". Each bullet: ONE short line, what changed — NOT how to test it. Keep
 internal/test/CI/refactor work OUT. **Update this every release** (gen-apk-install-page.sh
 warns when native/lib has commits newer than this file).
 
+## v0.1.14+216 (2026-12-18): MobiSSH 0.1.14
+- **Final release.** Release candidate 1 (+215) passed the owner's test on Android, Mac and iPhone unchanged; this is its promotion build (same code, version string 0.1.14). Everything below in rc.1 is in it.
+- **Mac:** now needs macOS 12 or later on an Apple-silicon Mac.
+
 ## v0.1.14-rc.1+215 (2026-12-15): release candidate 1 for 0.1.14
 - **Release candidate for 0.1.14.** Everything since 0.1.13 (backups keep jump hosts, the UI size setting, clear buttons, the hide-keyboard key), plus:
 - **Typing box stays on screen:** long text scrolls inside the box instead of pushing it off the top on small screens. (#1335)
