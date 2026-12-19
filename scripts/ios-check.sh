@@ -58,8 +58,9 @@ if [[ -z "$HUB_BIN" ]]; then
   fail "hub not on PATH"
 fi
 
-# Mac PATH: a non-interactive ssh has no Homebrew bin (flutter, cocoapods, socat).
-REMOTE_ENV="export PATH=${MAC_BREW_BIN}:\$PATH; export LANG=en_US.UTF-8; cd ${MAC_REPO}"
+# Mac PATH: Homebrew (cocoapods, socat) is APPENDED so the account's own flutter wins;
+# prepending it picked up another user's flutter checkout (git "dubious ownership").
+REMOTE_ENV="export PATH=\$PATH:${MAC_BREW_BIN}; export LANG=en_US.UTF-8; cd ${MAC_REPO}"
 
 log "sync -> ${MAC_SSH}:${MAC_REPO}"
 if ! mac_sync "${OUT}/sync.log"; then

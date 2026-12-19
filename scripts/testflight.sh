@@ -64,8 +64,9 @@ fi
 SHORT_VERSION="${BASH_REMATCH[1]}"
 BUILD_NUMBER="${BASH_REMATCH[3]}"
 
-# Mac PATH: a non-interactive ssh has no Homebrew bin (flutter, cocoapods).
-REMOTE_ENV="export PATH=${MAC_BREW_BIN}:\$PATH; export LANG=en_US.UTF-8; cd ${MAC_REPO}/native"
+# Mac PATH: Homebrew (cocoapods) is APPENDED so the account's own flutter wins;
+# prepending it picked up another user's flutter checkout (git "dubious ownership").
+REMOTE_ENV="export PATH=\$PATH:${MAC_BREW_BIN}; export LANG=en_US.UTF-8; cd ${MAC_REPO}/native"
 ARCHIVE="build/ios/MobiSSH.xcarchive"
 # ghostty.framework (libghostty's Zig-linked prebuilt dylib) is not App Store valid as shipped:
 # __text sits inside the first 16KB page ("Mismatched Encryption Extents"), minos 17 vs the app's 16.

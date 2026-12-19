@@ -75,7 +75,7 @@ if [[ -n "${MAC_REF:-}" ]]; then
 else
   REMOTE_GIT="git pull --ff-only"
 fi
-REMOTE_SCRIPT="set -euo pipefail; export PATH=${MAC_BREW_BIN}:\$PATH; export STAGE_DIR=${MAC_STAGE} FDDEV_DEST=; [ -d ${MAC_REPO}/.git ] || git clone https://github.com/flavordrake/mobissh ${MAC_REPO}; cd ${MAC_REPO}; ${REMOTE_GIT}; scripts/mac/build-native-macos.sh"
+REMOTE_SCRIPT="set -euo pipefail; export PATH=\$PATH:${MAC_BREW_BIN}; export STAGE_DIR=${MAC_STAGE} FDDEV_DEST=; [ -d ${MAC_REPO}/.git ] || git clone https://github.com/flavordrake/mobissh ${MAC_REPO}; cd ${MAC_REPO}; ${REMOTE_GIT}; scripts/mac/build-native-macos.sh"
 
 if ! "$MAC_SSH_BIN" "$MAC_SSH" "bash -c '${REMOTE_SCRIPT}'" </dev/null; then
   err "remote build FAILED — see the output above"
