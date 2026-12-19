@@ -28,7 +28,7 @@ function run(ref) {
       PATH: `${binDir}:${process.env.PATH}`,
       MOBISSH_TMPDIR: path.join(tmp, 'tmp'),
       MOBISSH_LOGDIR: path.join(tmp, 'logs'),
-      CAPTOKEN: 'tok',
+      EVENTS: path.join(tmp, 'events.log'),
       MAC_REF: ref,
     },
   });

@@ -45,10 +45,15 @@ fallback, but that needs Remote Login enabled on the Mac.
 
 ## Kick one off locally
 
-The current path drives the Mac over the hub capability and ssh, and pulls the zip back:
+The current path drives the Mac over the hub capability and ssh, and pulls the zip back.
+Every connection goes through `scripts/mac-ssh.sh`: mobissh's own Mac account
+(`hubbuild-mobissh`, key `~/.ssh/hubbuild-mobissh_ed25519` on fd-dev), with a fresh
+`hub acquire` token per connection sent as the first stdin line, never in argv. rsync
+uses it as its transport (`rsync -e scripts/mac-ssh.sh`). The old shared `mf` login
+was retired in 2026-12; there is no fallback to it.
 
 ```sh
-scripts/mac-build-via-hub.sh           # hub find + acquire, ssh build, scp the zip back
+scripts/mac-build-via-hub.sh           # hub find, build over mac-ssh.sh, rsync the zip back
 # then run the publish command it prints:
 scripts/publish-native-macos.sh --from <zip> --version … --stamp … --commit … --sha256 …
 ```

@@ -35,7 +35,7 @@ beforeEach(() => {
   calls = path.join(tmp, 'calls.log');
   fs.mkdirSync(binDir);
   stub('hub', `echo "hub $*" >> "${calls}"; echo ${TOKEN}`);
-  stub('ssh', `echo "ssh $*" >> "${calls}"; echo remote-ok`);
+  stub('ssh', `echo "ssh $*" >> "${calls}"; IFS= read -r first; echo "stdin1 $first" >> "${calls}"; echo remote-ok`);
   stub('rsync', `echo "rsync $*" >> "${calls}"`);
 });
 
@@ -44,18 +44,24 @@ test('bash -n is clean', () => {
   assert.strictEqual(r.status, 0, r.stderr);
 });
 
-test('--build-only: a token leads every remote command and none is persisted', () => {
+test('--build-only: a fresh token is the first stdin line of every remote call, never argv, never persisted', () => {
   const r = run(['--build-only']);
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   const log = fs.readFileSync(calls, 'utf8');
   const sshLines = log.split('\n').filter((l) => l.startsWith('ssh '));
   assert.ok(sshLines.length >= 2, 'mkdir + build calls expected');
-  for (const l of sshLines) assert.match(l, new RegExp(`RELAYGENT_CAPTOKEN=${TOKEN} `));
-  assert.match(log, new RegExp(`--rsync-path=RELAYGENT_CAPTOKEN=${TOKEN} rsync`));
+  for (const l of sshLines) {
+    assert.ok(!l.includes(TOKEN), 'token in ssh argv');
+    assert.match(l, /-o IdentitiesOnly=yes .*hubbuild-mobissh@matts-macbook-air/);
+  }
+  assert.strictEqual(log.split('\n').filter((l) => l === `stdin1 ${TOKEN}`).length, sshLines.length);
+  assert.doesNotMatch(log, /RELAYGENT_CAPTOKEN|--rsync-path/);
+  assert.match(log, /^rsync .*-e \S*\/scripts\/mac-ssh\.sh /m);
+  assert.match(log, /\/Users\/hubbuild-mobissh\/code\/mobissh-ios-check/);
   assert.match(log, /flutter build ios --simulator --debug/);
   assert.doesNotMatch(log, /mac-connect-test/);
-  // one hub acquire per remote call (mkdir, rsync, build)
-  assert.strictEqual(log.split('\n').filter((l) => l.startsWith('hub acquire')).length, 3);
+  // one hub acquire per ssh connection (mkdir, build; the stubbed rsync opens none)
+  assert.strictEqual(log.split('\n').filter((l) => l.startsWith('hub acquire')).length, 2);
   const summary = fs.readFileSync(path.join(out, 'summary.txt'), 'utf8');
   assert.match(summary, /PASS: flutter build ios --simulator/);
   for (const f of fs.readdirSync(out)) {

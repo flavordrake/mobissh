@@ -58,8 +58,9 @@ echo "+ sha256: ${SHA}"
 
 # Deliver to fd-dev by PUSH (a laptop shouldn't expose inbound sshd, so fd-dev
 # can't pull — verified 07-13). FDDEV_DEST is an rsync/ssh target for fd-dev's
-# ~/mobissh-native-dist/. Unset it to skip the push and hand off manually.
-FDDEV_DEST="${FDDEV_DEST:-dev@fd-dev:mobissh-native-dist/}"
+# ~/mobissh-native-dist/. Set it empty to skip the push (fd-dev then pulls through the
+# hub capability, scripts/mac-build-via-hub.sh).
+FDDEV_DEST="${FDDEV_DEST-dev@fd-dev:mobissh-native-dist/}"
 REMOTE=""
 if [ -n "$FDDEV_DEST" ]; then
   echo "> pushing to ${FDDEV_DEST}"

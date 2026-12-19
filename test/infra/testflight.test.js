@@ -102,14 +102,19 @@ test('build number comes from +B and the stage is stripped', () => {
   assert.match(fs.readFileSync(path.join(out, 'summary.txt'), 'utf8'), /version 0\.1\.14 build 212/);
 });
 
-test('full run: tokens lead every remote call, order is preflight, sync, archive, export', () => {
+test('full run: a token is the first stdin line of every remote call, order is preflight, sync, archive, export', () => {
   const r = run([]);
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   const lines = fs.readFileSync(calls, 'utf8').split('\n');
   const sshLines = lines.filter((l) => l.startsWith('ssh '));
   assert.strictEqual(sshLines.length, 3, 'mkdir, archive, export');
-  for (const l of sshLines) assert.match(l, new RegExp(`RELAYGENT_CAPTOKEN=${TOKEN} `));
-  assert.ok(lines.some((l) => l.includes(`--rsync-path=RELAYGENT_CAPTOKEN=${TOKEN} rsync`)));
+  for (const l of sshLines) {
+    assert.ok(!l.includes(TOKEN), 'token in ssh argv');
+    assert.match(l, /-o IdentitiesOnly=yes .*hubbuild-mobissh@matts-macbook-air/);
+  }
+  assert.ok(!lines.some((l) => /RELAYGENT_CAPTOKEN|--rsync-path/.test(l)));
+  assert.ok(lines.some((l) => /^rsync .*-e \S*\/scripts\/mac-ssh\.sh /.test(l)));
+  assert.strictEqual(fs.readFileSync(stdinLog, 'utf8').split('\n').filter((l) => l === TOKEN).length, 3);
   const order = ['asc preflight', 'rsync ', 'xcodebuild archive', '-exportArchive'].map((m) => lines.findIndex((l) => l.includes(m)));
   assert.ok(order.every((i) => i >= 0), order.join());
   assert.deepStrictEqual([...order].sort((a, b) => a - b), order);
@@ -124,7 +129,7 @@ test('full run: tokens lead every remote call, order is preflight, sync, archive
 test('the .p8 reaches only the export ssh stdin, never argv, env or logs', () => {
   const r = run([]);
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
-  assert.ok(fs.readFileSync(stdinLog, 'utf8').includes(P8), 'key piped to the export call');
+  assert.ok(fs.readFileSync(stdinLog, 'utf8').includes(`${TOKEN}\n${P8}`), 'key piped to the export call right after the token line');
   assert.ok(!fs.readFileSync(calls, 'utf8').includes(P8), 'key in argv/env of a stubbed call');
   assert.ok(!(r.stdout + r.stderr).includes(P8));
   assert.ok(!logs().includes(P8), 'key in results dir');

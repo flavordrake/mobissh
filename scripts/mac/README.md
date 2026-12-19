@@ -77,7 +77,8 @@ scripts/ios-check.sh               # sync, flutter build ios --simulator, sim-ct
 scripts/ios-check.sh --build-only  # stop after the build
 ```
 
-It rsyncs the tree to `/Users/mf/code/mobissh-ios-check` (`MAC_REPO` overrides; a
+It rsyncs the tree (over `scripts/mac-ssh.sh`, see `native/MAC-BUILD.md`) to
+`/Users/hubbuild-mobissh/code/mobissh-ios-check` (`MAC_REPO` overrides; a
 sibling of the macOS build's checkout so `git pull --ff-only` there stays clean),
 starts `scripts/testsshd-tailnet-bridge.sh` on fd-dev (no token held), then runs
 `sim-ctl.sh ensure` and `mac-connect-test.sh ... --target ios` on the Mac. Results

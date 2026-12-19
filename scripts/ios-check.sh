@@ -3,9 +3,9 @@
 #
 # Modelled on onetap-ios's ios-check.sh and scripts/mac-build-via-hub.sh. The Mac
 # (matts-macbook-air, the only Xcode host) is reached ONLY through the hub capability:
-# one `hub acquire` token per remote call, the token leading the remote command (a
-# forced command inspects the command string), and for rsync via
-# --rsync-path="RELAYGENT_CAPTOKEN=<tok> rsync". The Mac is shared: a token is taken
+# scripts/mac-ssh.sh, mobissh's own account, a fresh `hub acquire` token per SSH
+# connection as the first stdin line (rsync uses the same transport, see
+# scripts/lib/mac-hub.sh). The Mac is shared: a token is taken
 # only around an Xcode/remote step, and fd-dev-side work (the fixture bridge) never
 # holds one. The session never moves to the Mac.
 #
@@ -24,8 +24,8 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MAC_HANDLE="${MAC_HANDLE:-host@matts-macbook-air}"
 MAC_OFFER="${MAC_OFFER:-mac-build}"
-MAC_SSH="${MAC_SSH:-mf@matts-macbook-air.tailbe5094.ts.net}"
-MAC_REPO="${MAC_REPO:-/Users/mf/code/mobissh-ios-check}"
+MAC_SSH="${MAC_SSH:-hubbuild-mobissh@matts-macbook-air.tailbe5094.ts.net}"
+MAC_REPO="${MAC_REPO:-/Users/hubbuild-mobissh/code/mobissh-ios-check}"
 MAC_BREW_BIN="${MAC_BREW_BIN:-/opt/homebrew/bin}"
 IOS_CHECK_TEST="${IOS_CHECK_TEST:-integration_test/connect_smoke_test.dart}"
 HUB_BIN="$(command -v hub || true)"
