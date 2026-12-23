@@ -18,8 +18,10 @@
 # Callers: scripts/lib/disk-guard.sh (build/test/ship preflight), gh-ops.sh
 # integrate (post-merge), .claude/hooks/disk-guard-hook.sh (session start).
 #
-# Usage: scripts/disk-reclaim.sh [--dry-run] [--max-age-days N] [--quiet]
+# Usage: scripts/disk-reclaim.sh [--dry-run] [--max-age-days N | --idle-minutes M] [--quiet]
 #   --max-age-days N   flutter_build dirs older than N days go (default 7)
+#   --idle-minutes M   flutter_build dirs idle longer than M minutes go instead
+#                      (post-suite cleanup, #1342: one full suite leaves ~15G)
 #   --quiet            no per-file lines, just the summary
 # Env (tests): DISK_RECLAIM_ROOT (main repo root), DISK_RECLAIM_TMP
 #   (emulator scratch dir, default /tmp/android-dev), DISK_RECLAIM_DF_PATH.
@@ -39,13 +41,15 @@ exec > >(tee -a "$LOGFILE") 2>&1
 
 DRY=0
 MAX_AGE=7
+IDLE_MIN=""
 QUIET=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) DRY=1 ;;
     --max-age-days) MAX_AGE="$2"; shift ;;
+    --idle-minutes) IDLE_MIN="$2"; shift ;;
     --quiet) QUIET=1 ;;
-    *) echo "Usage: $0 [--dry-run] [--max-age-days N] [--quiet]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [--dry-run] [--max-age-days N | --idle-minutes M] [--quiet]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -53,7 +57,8 @@ done
 log() { echo "> [disk-reclaim] $*"; }
 avail_g() { df --output=avail -B1G "$DF_PATH" | tail -n 1 | tr -d ' '; }
 before=$(avail_g)
-log "$(date -u +%FT%TZ) start: ${before}G free on ${DF_PATH} (dry-run=${DRY}, max-age=${MAX_AGE}d, root=${REPO_ROOT})"
+if [[ -n "$IDLE_MIN" ]]; then age_desc="${IDLE_MIN}m idle"; else age_desc="${MAX_AGE}d"; fi
+log "$(date -u +%FT%TZ) start: ${before}G free on ${DF_PATH} (dry-run=${DRY}, max-age=${age_desc}, root=${REPO_ROOT})"
 
 REMOVED=0
 remove() {
@@ -79,12 +84,14 @@ elif [[ -d "$SCRATCH_DIR" ]]; then
   done < <(find "$SCRATCH_DIR" -maxdepth 1 -name 'emulator-*.qcow2' -mtime +1)
 fi
 
-# 2. Main-checkout Flutter build caches older than MAX_AGE days.
+# 2. Main-checkout Flutter build caches older than MAX_AGE days, or idle longer
+#    than IDLE_MIN minutes (a cache a running build touches stays either way).
 fb="${REPO_ROOT}/native/.dart_tool/flutter_build"
+if [[ -n "$IDLE_MIN" ]]; then age_test=(-mmin +"$IDLE_MIN"); else age_test=(-mtime +"$MAX_AGE"); fi
 if [[ -d "$fb" ]]; then
   while IFS= read -r d; do
     remove "$d"
-  done < <(find "$fb" -mindepth 1 -maxdepth 1 -type d -mtime +"$MAX_AGE")
+  done < <(find "$fb" -mindepth 1 -maxdepth 1 -type d "${age_test[@]}")
 fi
 
 # 3. Build output inside worktrees whose branch is already merged into main.
