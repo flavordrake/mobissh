@@ -70,6 +70,14 @@ mkdir -p "$R/native/.dart_tool/flutter_build/today"
 check_gone   "escalation removes the 2-day-old cache" "$R/native/.dart_tool/flutter_build/new"
 check_exists "escalation keeps today's cache" "$R/native/.dart_tool/flutter_build/today"
 
+# 3b. --idle-minutes (post-suite, #1342): caches idle longer than N minutes go,
+# whatever their day age; a cache touched just now (a build still running) stays.
+mkdir -p "$R/native/.dart_tool/flutter_build/suite-done" "$R/native/.dart_tool/flutter_build/suite-active"
+touch -d '45 minutes ago' "$R/native/.dart_tool/flutter_build/suite-done"
+"$RECLAIM" --idle-minutes 30 >/dev/null
+check_gone   "idle-minutes removes a cache idle 45 min" "$R/native/.dart_tool/flutter_build/suite-done"
+check_exists "idle-minutes keeps a cache touched just now" "$R/native/.dart_tool/flutter_build/suite-active"
+
 # 4. disk-guard: silent above the floor, fails loud when nothing can be freed.
 # DISK_GUARD_SKIP is pinned to 0 on the two cases that must NOT be bypassed: a
 # caller may legitimately have it exported (CI does — a hosted runner is always
