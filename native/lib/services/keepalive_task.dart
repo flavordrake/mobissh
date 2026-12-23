@@ -86,7 +86,11 @@ class KeepaliveTaskHandler extends TaskHandler {
     startedAt = timestamp;
     if (_hostBuilder == null && _transportForTest == null) {
       ctrace('task', 'onStart: spawning the session worker isolate (#1340)');
-      _worker = await SessionWorker.spawn(token: RootIsolateToken.instance);
+      _worker = await SessionWorker.spawn(
+        token: RootIsolateToken.instance,
+        // The notifications plugin needs a full plugin isolate: this one.
+        notifier: FlnAttentionNotifier(),
+      );
       ctrace('task', 'onStart: worker spawned (its host sends the ready event)');
       return;
     }

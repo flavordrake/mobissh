@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobissh/services/session_attention_notification.dart';
 import 'package:mobissh/services/session_host.dart';
 import 'package:mobissh/services/session_messages.dart';
 import 'package:mobissh/services/session_worker.dart';
@@ -100,6 +101,28 @@ void main() {
     await worker.dispose();
   });
 
+  test('attention post and cancel from the worker reach the task isolate notifier', () async {
+    final ev = _Events();
+    addTearDown(ev.close);
+    final notifier = RecordingAttentionNotifier();
+    final worker = await SessionWorker.spawn(
+      outbound: ev.port.sendPort,
+      notifier: notifier,
+      build: _attentionBuilder,
+    );
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (notifier.cancelled.isEmpty && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(notifier.posted.single.title, 'h - attention');
+    expect(notifier.posted.single.tag, 'tag-h');
+    expect(notifier.posted.single.payload, '{"sessionId":"s1"}');
+    expect(notifier.posted.single.sourceWindow, 3);
+    expect(notifier.posted.single.url, 'https://example.test/x');
+    expect(notifier.cancelled, ['s1']);
+    await worker.dispose();
+  });
+
   test('dispose disposes the host and ends the worker', () async {
     final ev = _Events();
     addTearDown(ev.close);
@@ -117,13 +140,31 @@ void main() {
 
 // Builders capture ONLY a SendPort: the closure crosses Isolate.spawn, and a
 // ReceivePort in its context is unsendable.
-WorkerHostBuilder _namingBuilder(SendPort probe) => (TaskSshGateway g) {
+WorkerHostBuilder _namingBuilder(SendPort probe) =>
+    (TaskSshGateway g, AttentionNotifier _) {
   probe.send('built-in:${Isolate.current.debugName}');
   return SessionHost(gateway: g);
 };
 
+SessionHost _attentionBuilder(TaskSshGateway g, AttentionNotifier n) {
+  // Post then cancel in order, from inside the worker.
+  n
+      .post(
+        const AttentionNotification(
+          title: 'h - attention',
+          body: 'b',
+          tag: 'tag-h',
+          payload: '{"sessionId":"s1"}',
+          sourceWindow: 3,
+          url: 'https://example.test/x',
+        ),
+      )
+      .then((_) => n.cancel('s1'));
+  return SessionHost(gateway: g);
+}
+
 WorkerHostBuilder _disposeProbeBuilder(SendPort probe) =>
-    (TaskSshGateway g) => _DisposeProbeHost(g, probe);
+    (TaskSshGateway g, AttentionNotifier _) => _DisposeProbeHost(g, probe);
 
 class _DisposeProbeHost extends SessionHost {
   _DisposeProbeHost(TaskSshGateway g, this._probe) : super(gateway: g);

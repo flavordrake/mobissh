@@ -203,6 +203,15 @@ class FakeSftpSession implements SftpSession {
   }
 }
 
+/// Poll [test] for up to 5 s. The two downloadFile tests write a real temp
+/// file, whose async I/O a fixed delay under-waits on a loaded gate (#1178).
+Future<void> _until(bool Function() test) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  while (!test() && DateTime.now().isBefore(deadline)) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 void main() {
   /// Build a host + proxy pair, with a session pre-marked connected so the
   /// SFTP opener seam is reached.
@@ -323,7 +332,7 @@ void main() {
       remotePath: '~/videos/big.mp4',
       localPath: localPath,
     );
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await _until(() => done != null);
 
     // Progress-only path: NO chunk events at all.
     expect(chunks, isEmpty,
@@ -925,7 +934,7 @@ void main() {
       remotePath: '/a.bin',
       localPath: '${tmp.path}/a.bin',
     );
-    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await _until(() => done != null);
 
     expect(done, isNotNull);
     expect(done!.totalBytes, 100);
