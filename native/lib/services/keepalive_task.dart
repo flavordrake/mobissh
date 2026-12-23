@@ -8,10 +8,15 @@
 // also owns a `SessionHost` so the underlying `SSHClient` instances live in
 // the task isolate, not the UI isolate. If Android kills the UI isolate the
 // socket survives; the UI proxy rebinds on resume.
+//
+// #1340: in production the SessionHost runs in a worker isolate spawned from the
+// task isolate (session_worker.dart), because Flutter runs the task engine's
+// root isolate on Android's main thread. The task isolate forwards commands.
 
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show RootIsolateToken;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 import '../diagnostics/connect_trace.dart';
@@ -20,6 +25,7 @@ import '../ssh/ssh_session_proxy.dart';
 import 'attention_notifier_fln.dart';
 import 'session_host.dart';
 import 'session_messages.dart';
+import 'session_worker.dart';
 import 'task_ssh_gateway.dart';
 
 /// Top-level entry point for the foreground task isolate. Must be
@@ -46,11 +52,15 @@ class KeepaliveTaskHandler extends TaskHandler {
   KeepaliveTaskHandler({
     SessionHostBuilder? hostBuilder,
     TaskSideFftTransport? transportForTest,
-  }) : _hostBuilder = hostBuilder ?? _defaultHostBuilder,
+  }) : _hostBuilder = hostBuilder, // ignore: prefer_initializing_formals
        // ignore: prefer_initializing_formals
        _transportForTest = transportForTest;
 
-  final SessionHostBuilder _hostBuilder;
+  /// Non-null only when a test injects one: the host then runs in THIS isolate.
+  final SessionHostBuilder? _hostBuilder;
+
+  /// Production (#1340): the worker isolate that owns the SessionHost.
+  SessionWorker? _worker;
 
   /// Test-only transport seam (#731). When non-null, [onStart] binds the
   /// task-side gateway to THIS transport instead of constructing a fresh
@@ -73,8 +83,14 @@ class KeepaliveTaskHandler extends TaskHandler {
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
-    ctrace('task', 'onStart: building SessionHost + gateway');
     startedAt = timestamp;
+    if (_hostBuilder == null && _transportForTest == null) {
+      ctrace('task', 'onStart: spawning the session worker isolate (#1340)');
+      _worker = await SessionWorker.spawn(token: RootIsolateToken.instance);
+      ctrace('task', 'onStart: worker spawned (its host sends the ready event)');
+      return;
+    }
+    ctrace('task', 'onStart: building SessionHost + gateway in this isolate');
     final transport = _transportForTest ?? TaskSideFftTransport();
     final gateway = TaskSideForegroundGateway(transport: transport);
     _transport = transport;
@@ -82,12 +98,18 @@ class KeepaliveTaskHandler extends TaskHandler {
     // The host announces readiness in its constructor (#539): the first
     // task → UI payload it sends is an `SshTaskReadyEvent`, which the UI-side
     // gateway uses to flush any commands buffered during isolate spin-up.
-    _host = _hostBuilder(gateway);
+    _host = (_hostBuilder ?? _defaultHostBuilder)(gateway);
     ctrace('task', 'onStart: host built (ready event should be sent)');
   }
 
   @override
   void onReceiveData(Object data) {
+    final worker = _worker;
+    if (worker != null) {
+      // In order, including uiHello, which the worker answers itself.
+      worker.deliver(data);
+      return;
+    }
     // #731: a fresh UI gateway that bound to an already-running service sends an
     // `uiHello` (via `sendControl`, never buffered) to re-trigger the readiness
     // handshake that `onStart` would otherwise have sent. Re-emit
@@ -119,6 +141,9 @@ class KeepaliveTaskHandler extends TaskHandler {
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
     startedAt = null;
+    final worker = _worker;
+    _worker = null;
+    if (worker != null) await worker.dispose();
     final host = _host;
     _host = null;
     _transport = null;
