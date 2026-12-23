@@ -38,7 +38,9 @@
 # tmux_scrollback and url_copy_navigate pinned the removed xterm.dart backend.
 # Release-candidate device run (tasks/buqy94sbs.output): attention_notification_post
 # recovered (#1188), promoted known-red -> expect: expect 77 -> 78, known-red 10 -> 9.
-accepted  | 20260920T155254Z | expect=78 | known-red=9 | elsewhere=1
+# #1340: download_main_thread_1340 added known-red (fleet emulator 2026-12-23: main
+# thread 96.3% of process CPU during a 100 MiB download): known-red 9 -> 10.
+accepted  | 20260920T155254Z | expect=78 | known-red=10 | elsewhere=1
 
 # --- not this suite's to run ------------------------------------------------
 # Cross-checked against the test's own `// Runner:` header: a test declares its
@@ -47,9 +49,10 @@ accepted  | 20260920T155254Z | expect=78 | known-red=9 | elsewhere=1
 # unresolvable, so it was a permanent fake red.
 elsewhere | desktop_smoke_test.dart | scripts/desktop-smoke.sh
 
-# --- known red, each with the issue that owns it (9) -----------------------
-# G7 REAL PRODUCT BUGS (2) — these stay red until the product is fixed. Do NOT
+# --- known red, each with the issue that owns it (10) ----------------------
+# G7 REAL PRODUCT BUGS (3) — these stay red until the product is fixed. Do NOT
 # reclassify one to make a number look better; the baseline attributed them.
+known-red | download_main_thread_1340_test.dart | #1340 | SSH work runs on the Android main thread (Flutter merged platform/UI thread); 96.3% of process CPU during a 100 MiB download
 known-red | sftp_favorites_test.dart | #948 | regression guard for an open bug: reopening favorites while the cwd IS the favorite renders favorites-empty
 known-red | golden_flow_tui_test.dart | #1200 | the gutter long-press-drag produces no Clipboard.setData at all; mechanism undetermined
 # G4 STALE (3) — assert the fork's BAKED highlight background, which #1074 removed
