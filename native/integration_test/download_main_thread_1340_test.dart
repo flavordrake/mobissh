@@ -23,10 +23,10 @@
 @Tags(['integration'])
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,11 +147,39 @@ void main() {
       final main0 = _mainTicks();
       final proc0 = _processTicks();
       final t0 = DateTime.now();
+      // Owner, build 217 (2026-12-24): during a large download the terminal
+      // took no input and the browser's listing spun forever. Both must still
+      // answer while the download runs.
+      final out = <int>[];
+      final outSub = entry.proxy.output.listen(out.addAll);
+      SftpListingEvent? listing;
+      final listSub = entry.proxy.sftpEvents.listen((e) {
+        if (e is SftpListingEvent && e.requestId == 'it1340#ls') listing = e;
+      });
       entry.proxy.sftpDownloadFile(
         requestId: id,
         remotePath: _remote,
         localPath: file.path,
       );
+      await _pumpUntil(tester, () => false, maxSlices: 10);
+      const marker = 'MARK1340ECHO';
+      final echoT0 = DateTime.now();
+      entry.proxy.sendInput(Uint8List.fromList(utf8.encode('echo $marker\n')));
+      final echoed = await _pumpUntil(
+        tester,
+        () => utf8.decode(out, allowMalformed: true).contains(marker),
+        maxSlices: 6,
+      );
+      final echoMs = DateTime.now().difference(echoT0).inMilliseconds;
+      final listT0 = DateTime.now();
+      entry.proxy.sftpList(requestId: 'it1340#ls', path: '/home/testuser');
+      final listed = await _pumpUntil(tester, () => listing != null, maxSlices: 10);
+      final listMs = DateTime.now().difference(listT0).inMilliseconds;
+      final midDownload = done == null && err == null;
+      debugPrint('MAIN1340 mid-download: echoed=$echoed in ${echoMs}ms, '
+          'listed=$listed in ${listMs}ms, download still running=$midDownload');
+      await outSub.cancel();
+      await listSub.cancel();
       final settled = await _pumpUntil(
         tester,
         () => done != null || err != null,
@@ -163,6 +191,14 @@ void main() {
       await sub.cancel();
       debugPrint('MAIN1340 threads during: ${_threads()}');
 
+      expect(echoed, isTrue,
+          reason: 'terminal input got no echo within 3 s during the download '
+              '(build 217: 4.7 s with 128 reads in flight)');
+      expect(listed, isTrue,
+          reason: 'a directory listing got no answer within 5 s during the '
+              'download (build 217: none within 10 s)');
+      expect(midDownload, isTrue,
+          reason: 'download finished before the checks: they proved nothing');
       expect(settled, isTrue, reason: 'download never settled');
       expect(err, isNull, reason: 'download errored: ${err?.message}');
       expect(await file.length(), _size, reason: 'short download');
