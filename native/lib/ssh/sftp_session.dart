@@ -272,6 +272,14 @@ abstract class SftpSession {
 /// emits an [SftpErrorEvent]).
 typedef SftpSessionOpener = Future<SftpSession?> Function(String sessionId);
 
+/// READ requests a download keeps in flight (64 KiB each, so 1 MiB). Every
+/// other request on the connection (a listing, the shell's echo) queues behind
+/// what is in flight, and the pure-Dart decrypt runs at about 0.7 MB/s on the
+/// emulator: dartssh2's default of 128 (8 MiB) made a listing wait over 10 s
+/// and the echo about 5 s during a large download (owner, build 217). 16 keeps
+/// that wait near a second; throughput stays CPU-bound, not window-bound.
+const int kDownloadMaxPendingReads = 16;
+
 /// Production [SftpSession] backed by dartssh2's [SftpClient].
 class DartSshSftpSession implements SftpSession {
   DartSshSftpSession(this._client);
@@ -560,6 +568,7 @@ class DartSshSftpSession implements SftpSession {
         sink,
         length: expected,
         onProgress: (n) => onProgress(n, total),
+        maxPendingRequests: kDownloadMaxPendingReads,
       );
       await sink.flush();
       if (expected != null) verifyDownloadComplete(done, expected);
