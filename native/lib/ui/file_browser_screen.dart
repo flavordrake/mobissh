@@ -29,6 +29,7 @@ import '../state/favorites_providers.dart';
 import '../state/files_sort_providers.dart';
 import '../state/profiles_providers.dart';
 import '../state/sessions.dart';
+import '../state/transfer_providers.dart';
 import '../state/ui_prefs_providers.dart';
 import '../storage/favorites_store.dart';
 import '../util/relative_time.dart';
@@ -42,55 +43,13 @@ import 'top_toast.dart';
 // single test override covers both. Re-exported here so existing importers
 // (tests) keep working unchanged.
 export '../services/sftp_download.dart' show downloadSinkFactoryProvider;
+// The throttle moved with the transfer state (#1346); re-exported for importers.
+export '../state/transfer_providers.dart' show DownloadProgressThrottle;
 
 /// Files at or above this size (#976) prompt a confirm dialog before download —
 /// large transfers are the ones that saturated the UI isolate and force-quit
 /// the app. Discoverable/tunable in one place. Default 50 MB.
 const int kLargeDownloadThresholdBytes = 50 * 1024 * 1024;
-
-/// Coalesces the task's frequent download-progress events into bounded UI
-/// rebuilds (#976). The old chunk path did one `setState` per chunk; the
-/// streaming path can emit progress just as often, so throttle: emit at most
-/// once per [minInterval] OR when progress advances by [minFraction] of the
-/// total, and always the terminal 100%. Pure + deterministic (the caller passes
-/// elapsed time) so it's unit-testable without a clock.
-class DownloadProgressThrottle {
-  DownloadProgressThrottle({
-    this.minInterval = const Duration(milliseconds: 100),
-    this.minFraction = 0.01,
-  });
-
-  final Duration minInterval;
-  final double minFraction;
-
-  Duration? _lastAt;
-  int _lastDone = 0;
-
-  /// Whether a progress update of [done]/[total] bytes at elapsed [now] warrants
-  /// a rebuild. The first update and the terminal (done >= total) always emit.
-  bool shouldEmit(int done, int total, Duration now) {
-    if (total > 0 && done >= total) {
-      _lastAt = now;
-      _lastDone = done;
-      return true;
-    }
-    final last = _lastAt;
-    if (last == null) {
-      _lastAt = now;
-      _lastDone = done;
-      return true;
-    }
-    final byTime = now - last >= minInterval;
-    final byFraction =
-        total > 0 && (done - _lastDone) >= (total * minFraction);
-    if (byTime || byFraction) {
-      _lastAt = now;
-      _lastDone = done;
-      return true;
-    }
-    return false;
-  }
-}
 
 /// Picks a single LOCAL file to upload (#960). Returns its on-device path +
 /// display name, or null when the user cancels. The task isolate reads the path
@@ -293,17 +252,8 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
   int _seq = 0;
   String? _listRequestId;
 
-  /// In-flight download request id (null when idle). One at a time in Slice 1.
-  String? _downloadRequestId;
-  int _downloadReceived = 0;
-  int? _downloadTotal;
-  FileDownloadTarget? _downloadTarget;
-  String? _downloadName;
-
-  /// Coalesces the task's frequent progress events into bounded rebuilds (#976)
-  /// so we don't `setState` per event. Non-null only during a download.
-  DownloadProgressThrottle? _downloadThrottle;
-  Stopwatch? _downloadStopwatch;
+  // The download is NOT held here (#1346): it lives in the session's
+  // [downloadTransferProvider] so it survives this screen being closed.
 
   /// In-flight chunked upload (#960), null when idle. One at a time. The bytes
   /// are streamed task-side; the UI only tracks progress by request id.
@@ -380,9 +330,9 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
 
   @override
   void dispose() {
+    // Detach only (#1346): a running download belongs to the session and keeps
+    // going; reopening the browser shows its progress again.
     _sub?.cancel();
-    // Abort any partial download so we don't leak a half-written staging file.
-    unawaited(_downloadTarget?.abort());
     super.dispose();
   }
 
@@ -428,12 +378,6 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
           _error = null;
         });
         _revealHighlighted();
-      case SftpDownloadProgressEvent():
-        if (event.requestId != _downloadRequestId) return;
-        _onDownloadProgress(event);
-      case SftpDownloadDoneEvent():
-        if (event.requestId != _downloadRequestId) return;
-        unawaited(_onDownloadDone(event));
       case SftpUploadProgressEvent():
         if (event.requestId != _uploadRequestId) return;
         if (!mounted) return;
@@ -505,114 +449,42 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
     _list(_path);
   }
 
-  /// Progress for the task-side streaming download (#976). The bytes stayed
-  /// task-side; this only advances the bar. Throttled so a fast transfer's
-  /// stream of progress events doesn't `setState` per event (the UI-isolate
-  /// saturation that used to force-quit the app).
-  void _onDownloadProgress(SftpDownloadProgressEvent event) {
-    final throttle = _downloadThrottle;
-    final elapsed = _downloadStopwatch?.elapsed ?? Duration.zero;
-    if (throttle != null &&
-        !throttle.shouldEmit(event.done, event.totalBytes, elapsed)) {
-      return;
-    }
-    if (!mounted) return;
-    setState(() {
-      _downloadReceived = event.done;
-      if (event.totalBytes > 0) _downloadTotal = event.totalBytes;
-    });
-  }
-
-  Future<void> _onDownloadDone(SftpDownloadDoneEvent event) async {
-    // #1225: the task's count must reach the server's size, or this is a
-    // failure — abort the staged partial, never publish it as a success.
-    final received = event.receivedBytes;
-    if (received != null && received != event.totalBytes) {
-      _onSftpError(SftpErrorEvent(
-        sessionId: event.sessionId,
-        requestId: event.requestId,
-        message:
-            DownloadIncompleteException(received, event.totalBytes).toString(),
-      ));
-      return;
-    }
-    final target = _downloadTarget;
-    final name = _downloadName ?? 'file';
-    _downloadTarget = null;
-    _downloadThrottle = null;
-    _downloadStopwatch?.stop();
-    _downloadStopwatch = null;
-    // The task already wrote the whole file to the staging path; publish it into
-    // the user-visible Downloads collection and report where it landed.
-    String? location;
-    if (target != null) {
-      try {
-        location = await target.publish();
-      } catch (_) {
-        location = null;
-      }
-    }
-    if (!mounted) return;
-    setState(() {
-      _downloadRequestId = null;
-      _downloadReceived = 0;
-      _downloadTotal = null;
-      _downloadName = null;
-    });
-    final msg = location != null
-        ? 'Downloaded $name → $location'
-        : 'Downloaded $name';
-    _snack(msg);
-  }
-
-  /// Cancel an in-flight download (#976). Stops tracking the request (later
-  /// progress/done events no longer match the request id) and deletes the
-  /// partial staging file. There is no task-side mid-stream cancel command to
-  /// reuse today — the task keeps streaming to the staging file, which
-  /// [FileDownloadTarget.abort] removes; a task-side cancel is a follow-up.
+  /// Cancel an in-flight download (#976). The session's transfer stops
+  /// tracking the request and deletes the partial staging file; a task-side
+  /// cancel is #1346 part B.
   Future<void> _cancelDownload() async {
-    final target = _downloadTarget;
-    _downloadTarget = null;
-    _downloadThrottle = null;
-    _downloadStopwatch?.stop();
-    _downloadStopwatch = null;
-    if (mounted) {
-      setState(() {
-        _downloadRequestId = null;
-        _downloadReceived = 0;
-        _downloadTotal = null;
-        _downloadName = null;
-      });
-    }
-    await target?.abort();
+    await ref.read(downloadTransferProvider(widget.sessionId).notifier).abandon();
     _snack('Download cancelled');
   }
 
+  /// Toast a transfer's outcome when it lands while this browser is open. A
+  /// transfer that finishes after the browser closed was still published (or
+  /// aborted) by the session's transfer notifier.
+  void _onTransferChanged(DownloadTransfer? prev, DownloadTransfer? next) {
+    if (prev == null || next == null || !prev.isRunning) return;
+    if (prev.requestId != next.requestId) return;
+    switch (next.state) {
+      case TransferState.done:
+        final location = next.location;
+        _snack(location != null
+            ? 'Downloaded ${next.name} → $location'
+            : 'Downloaded ${next.name}');
+      case TransferState.failed:
+        _snack('Download failed: ${next.error}');
+      case TransferState.running:
+        break;
+    }
+  }
+
   void _onSftpError(SftpErrorEvent event) {
-    // A listing error fails the directory view; a download error aborts the
-    // transfer. Match by the active request ids.
+    // A listing error fails the directory view. Download errors are handled by
+    // the session's transfer notifier (#1346). Match by the active request ids.
     if (event.requestId == _listRequestId) {
       if (!mounted) return;
       setState(() {
         _loading = false;
         _error = event.message;
       });
-      return;
-    }
-    if (event.requestId == _downloadRequestId) {
-      unawaited(_downloadTarget?.abort());
-      _downloadTarget = null;
-      _downloadThrottle = null;
-      _downloadStopwatch?.stop();
-      _downloadStopwatch = null;
-      if (!mounted) return;
-      setState(() {
-        _downloadRequestId = null;
-        _downloadReceived = 0;
-        _downloadTotal = null;
-        _downloadName = null;
-      });
-      _snack('Download failed: ${event.message}');
       return;
     }
     if (event.requestId == _uploadRequestId) {
@@ -770,9 +642,9 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
   }
 
   Future<void> _startDownload(SftpEntry entry) async {
-    final proxy = _proxy;
-    if (proxy == null) return;
-    if (_downloadRequestId != null) {
+    if (_proxy == null) return;
+    final transfers = ref.read(downloadTransferProvider(widget.sessionId).notifier);
+    if (ref.read(downloadTransferProvider(widget.sessionId))?.isRunning ?? false) {
       _snack('A download is already in progress');
       return;
     }
@@ -783,7 +655,6 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
       final proceed = await _confirmLargeDownload(entry.name, size);
       if (!proceed || !mounted) return;
     }
-    final reqId = _nextRequestId();
     final factory = ref.read(downloadTargetFactoryProvider);
     FileDownloadTarget target;
     try {
@@ -796,25 +667,20 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
       await target.abort();
       return;
     }
-    _downloadThrottle = DownloadProgressThrottle();
-    _downloadStopwatch = Stopwatch()..start();
-    setState(() {
-      _downloadRequestId = reqId;
-      _downloadTarget = target;
-      _downloadName = entry.name;
-      _downloadReceived = 0;
-      _downloadTotal = entry.size;
-    });
-    // Task-side streaming download (#976): the task reads the remote file and
-    // writes it straight to `target.localPath` on disk, emitting only
-    // lightweight progress events. The file bytes NEVER cross the isolate — the
-    // fix for the large-file force-quit (contrast the old sftpDownload chunk
-    // firehose).
-    proxy.sftpDownloadFile(
-      requestId: reqId,
+    // Task-side streaming download (#976), owned by the session (#1346): the
+    // task reads the remote file and writes it straight to `target.localPath`,
+    // emitting only lightweight progress events. The file bytes NEVER cross the
+    // isolate (the fix for the large-file force-quit).
+    final started = transfers.start(
+      name: entry.name,
       remotePath: entry.path,
-      localPath: target.localPath,
+      target: target,
+      total: entry.size,
     );
+    if (!started) {
+      await target.abort();
+      _snack('A download is already in progress');
+    }
   }
 
   /// Confirm before downloading a large file (#976). Returns true to proceed.
@@ -1116,7 +982,12 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final downloading = _downloadRequestId != null;
+    final transfer = ref.watch(downloadTransferProvider(widget.sessionId));
+    ref.listen<DownloadTransfer?>(
+      downloadTransferProvider(widget.sessionId),
+      _onTransferChanged,
+    );
+    final downloading = transfer?.isRunning ?? false;
     // #951: per-profile sort preference. Sorting is UI-side (see [sortEntries]
     // below) so changing it re-renders without an SFTP refetch. An ad-hoc
     // session with no profile identity falls back to the default (not persisted).
@@ -1319,9 +1190,9 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
             if (downloading)
               _DownloadProgress(
                 key: const Key('file-browser-download-progress'),
-                name: _downloadName ?? '',
-                received: _downloadReceived,
-                total: _downloadTotal,
+                name: transfer!.name,
+                received: transfer.received,
+                total: transfer.total,
                 onCancel: _cancelDownload,
               ),
             if (_uploadRequestId != null)
