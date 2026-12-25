@@ -309,6 +309,12 @@ class FlutterForegroundSshGateway implements TaskSshGateway {
   /// queues into [_outboundBuffer] instead of hitting the transport.
   bool _ready = false;
 
+  /// Set by [markServiceStopped]: until the NEXT worker says ready, a late
+  /// event from the stopping one (e.g. its `closed`) is forwarded but is not
+  /// readiness. Otherwise a reconnect's `connect` is flushed into the dying
+  /// service and lost (#1346 part B run, detection_exception_995).
+  bool _awaitingFreshReady = false;
+
   /// FIFO queue of payloads sent before the task became ready. Flushed in
   /// order once the first inbound payload arrives.
   final List<Map<String, dynamic>> _outboundBuffer = [];
@@ -440,8 +446,12 @@ class FlutterForegroundSshGateway implements TaskSshGateway {
     }
     // First inbound payload proves the task isolate is alive and listening:
     // flush anything we buffered during spin-up, in order (#539).
-    if (!_ready) {
+    final isReadyEvent = map['kind'] == SshTaskEventKind.ready.name;
+    if (!_ready && _awaitingFreshReady && !isReadyEvent) {
+      ctrace('ui.gw', 'recv ${_gwLabel(map)} (late, from the stopped service)');
+    } else if (!_ready) {
       _ready = true;
+      _awaitingFreshReady = false;
       _rehandshakeTimer?.cancel();
       _rehandshakeTimer = null;
       _helloRetried = false;
@@ -474,6 +484,7 @@ class FlutterForegroundSshGateway implements TaskSshGateway {
           'dropping ${_outboundBuffer.length} buffered)',
     );
     _ready = false;
+    _awaitingFreshReady = true;
     _outboundBuffer.clear();
     _rehandshakeTimer?.cancel();
     _rehandshakeTimer = null;
