@@ -76,6 +76,12 @@ enum SshTaskCommandKind {
   /// never crosses the isolate — the fix for the large-file force-quit.
   sftpDownloadFile,
 
+  /// Cancel a running [sftpDownloadFile] by its requestId (#1346). The task
+  /// closes the remote handle so no further READ is issued, deletes the partial
+  /// local file and replies with an [SftpErrorEvent] whose message is
+  /// 'Cancelled', never a done. An unknown requestId is ignored.
+  sftpCancel,
+
   /// Upload (whole-file write) a single remote file (#892). The bytes are
   /// carried inline; the task opens the resolved path write|create|truncate and
   /// writes them, then replies with a terminal [SftpUploadDoneEvent].
@@ -384,6 +390,11 @@ sealed class SshTaskCommand {
           remotePath: json['remotePath'] as String,
           localPath: json['localPath'] as String,
         );
+      case SshTaskCommandKind.sftpCancel:
+        return SftpCancelCommand(
+          sessionId: sessionId,
+          requestId: json['requestId'] as String,
+        );
       case SshTaskCommandKind.sftpUpload:
         return SftpUploadCommand(
           sessionId: sessionId,
@@ -596,6 +607,27 @@ class SftpUploadFileCommand extends SshTaskCommand {
     'requestId': requestId,
     'localPath': localPath,
     'remotePath': remotePath,
+  };
+}
+
+/// UI → task: cancel the running streaming download [requestId] (#1346). See
+/// [SshTaskCommandKind.sftpCancel].
+class SftpCancelCommand extends SshTaskCommand {
+  const SftpCancelCommand({
+    required String sessionId,
+    required this.requestId,
+  }) : super(sessionId);
+
+  final String requestId;
+
+  @override
+  SshTaskCommandKind get kind => SshTaskCommandKind.sftpCancel;
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'kind': kind.name,
+    'sessionId': sessionId,
+    'requestId': requestId,
   };
 }
 

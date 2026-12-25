@@ -373,6 +373,8 @@ class SessionHost {
         _handleSftpDownload(cmd);
       case SftpDownloadFileCommand():
         _handleSftpDownloadFile(cmd);
+      case SftpCancelCommand():
+        _handleSftpCancel(cmd);
       case SftpUploadCommand():
         _handleSftpUpload(cmd);
       case SftpUploadFileCommand():
@@ -1469,7 +1471,23 @@ class SessionHost {
   /// [SftpDownloadDoneEvent]. The file bytes never cross the gateway (contrast
   /// [_handleSftpDownload], which base64s every chunk across) — the fix for the
   /// large-file force-quit. Leaves the chunk path untouched (Slice C retires it).
+  /// Running streaming downloads by requestId (#1346), so [SftpCancelCommand]
+  /// can signal the one it names. Entries leave when the download settles.
+  final Map<String, ({String sessionId, Completer<void> cancel})>
+      _sftpDownloads = {};
+
+  void _handleSftpCancel(SftpCancelCommand cmd) {
+    final running = _sftpDownloads[cmd.requestId];
+    if (running == null || running.sessionId != cmd.sessionId) {
+      ctrace('task.host', 'sftp cancel: no running download ${cmd.requestId}');
+      return;
+    }
+    if (!running.cancel.isCompleted) running.cancel.complete();
+  }
+
   Future<void> _handleSftpDownloadFile(SftpDownloadFileCommand cmd) async {
+    final cancel = Completer<void>();
+    _sftpDownloads[cmd.requestId] = (sessionId: cmd.sessionId, cancel: cancel);
     try {
       final sftp = await _ensureSftp(cmd.sessionId);
       if (sftp == null) {
@@ -1482,7 +1500,8 @@ class SessionHost {
         cmd.localPath,
         onProgress: (done, total) {
           expected = total;
-          if (_disposed) return;
+          // In-flight READs still land after a cancel; the UI hears nothing more.
+          if (_disposed || cancel.isCompleted) return;
           _gateway.send(
             SftpDownloadProgressEvent(
               sessionId: cmd.sessionId,
@@ -1492,6 +1511,7 @@ class SessionHost {
             ).toJson(),
           );
         },
+        cancel: cancel.future,
       );
       if (_disposed) return;
       // #1225: expected (the stat size the progress reported) and received
@@ -1504,10 +1524,15 @@ class SessionHost {
           receivedBytes: written,
         ).toJson(),
       );
+    } on DownloadCancelledException {
+      ctrace('task.host', 'sftp downloadFile CANCELLED remote=${cmd.remotePath}');
+      _emitSftpError(cmd.sessionId, cmd.requestId, 'Cancelled');
     } catch (e) {
       ctrace('task.host',
           'sftp downloadFile FAILED remote=${cmd.remotePath} — $e');
       _emitSftpError(cmd.sessionId, cmd.requestId, 'Download failed: $e');
+    } finally {
+      _sftpDownloads.remove(cmd.requestId);
     }
   }
 

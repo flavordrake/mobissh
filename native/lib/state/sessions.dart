@@ -36,6 +36,7 @@ import 'keepalive_providers.dart';
 import 'profiles_providers.dart';
 import 'recent_sessions.dart';
 import 'session_host_providers.dart';
+import 'transfer_providers.dart';
 
 /// One row in the session collection.
 ///
@@ -559,6 +560,10 @@ class SessionsNotifier extends Notifier<SessionsState> {
     // state update. Errors during teardown shouldn't wedge the UI.
     removed.outputSub?.cancel();
     removed.outputSub = null;
+    // #1346: the session's download dies with it. Invalidate disposes the
+    // notifier, which cancels a running transfer task-side before the
+    // disconnect below; a later read for this id starts empty.
+    ref.invalidate(downloadTransferProvider(id));
     removed.proxy.disconnect();
     unawaited(removed.proxy.dispose());
     removed.terminal.onOutput = null;

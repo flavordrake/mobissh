@@ -89,7 +89,7 @@ class _ScriptedSftpSession implements SftpSession {
     String remotePath,
     String localPath, {
     required void Function(int done, int total) onProgress,
-    int chunkSize = 64 * 1024,
+    Future<void>? cancel,
   }) async {
     onProgress(0, 0);
     return 0;

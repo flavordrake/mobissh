@@ -125,6 +125,15 @@ class DownloadIncompleteException implements Exception {
   String toString() => 'Download incomplete: got $received of $expected bytes';
 }
 
+/// #1346: a download stopped by its cancel signal. The partial local file has
+/// been deleted; the caller reports it as cancelled, never as done.
+class DownloadCancelledException implements Exception {
+  const DownloadCancelledException();
+
+  @override
+  String toString() => 'Cancelled';
+}
+
 /// Throws [DownloadIncompleteException] unless [received] == [expected].
 void verifyDownloadComplete(int received, int expected) {
   if (received != expected) {
@@ -244,10 +253,15 @@ abstract class SftpSession {
   /// bar. Returns the total bytes written. Reuses `~`/relative resolution.
   /// Throws [DownloadIncompleteException] (and deletes [localPath]) when the
   /// bytes written differ from the server's size (#1225).
+  ///
+  /// When [cancel] completes (#1346) the remote handle is closed so no further
+  /// READ is issued, [localPath] is deleted, and the call throws
+  /// [DownloadCancelledException].
   Future<int> downloadFile(
     String remotePath,
     String localPath, {
     required void Function(int done, int total) onProgress,
+    Future<void>? cancel,
   });
 
   /// CREATE the directory at [path] (#1133). Reuses the same `~`/relative
@@ -549,6 +563,7 @@ class DartSshSftpSession implements SftpSession {
     String remotePath,
     String localPath, {
     required void Function(int done, int total) onProgress,
+    Future<void>? cancel,
   }) async {
     final file = await _client.open(await _resolve(remotePath));
     final local = File(localPath);
@@ -556,6 +571,20 @@ class DartSshSftpSession implements SftpSession {
     // memory and never returned to the caller (bytes stay task-side).
     final sink = local.openWrite();
     var complete = false;
+    var cancelled = false;
+    // #1346: cancel = close the handle. dartssh2's read pipeline checks the
+    // handle before every READ, so the replies already in flight land and
+    // downloadTo then fails with "File is closed" instead of reading on. No
+    // chunking of our own: the library still does all the reading.
+    unawaited(cancel?.then((_) async {
+      if (complete) return;
+      cancelled = true;
+      try {
+        await file.close();
+      } catch (_) {
+        /* the download's own failure (or the cancel) is what surfaces */
+      }
+    }));
     try {
       // The size drives a determinate bar and is the completeness check; when
       // unknown the total reports 0 and the UI shows an indeterminate spinner.
@@ -570,13 +599,26 @@ class DartSshSftpSession implements SftpSession {
         onProgress: (n) => onProgress(n, total),
         maxPendingRequests: kDownloadMaxPendingReads,
       );
+      if (cancelled) throw const DownloadCancelledException();
       await sink.flush();
       if (expected != null) verifyDownloadComplete(done, expected);
       complete = true;
       return done;
+    } catch (_) {
+      if (cancelled) throw const DownloadCancelledException();
+      rethrow;
     } finally {
       await file.close();
-      await sink.close();
+      if (complete) {
+        await sink.close();
+      } else {
+        // An errored addStream leaves the sink's file already closed, and its
+        // close() then throws "File closed", which would mask the real cause
+        // (or the cancel) that got us here.
+        try {
+          await sink.close();
+        } catch (_) {}
+      }
       // Never leave a short file where a caller could publish it.
       if (!complete) {
         try {
