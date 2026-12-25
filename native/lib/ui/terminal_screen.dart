@@ -33,9 +33,11 @@ import '../diagnostics/session_byte_recorder.dart';
 import '../ssh/ssh_session.dart';
 import '../state/sessions.dart';
 import '../state/terminal_providers.dart';
+import '../state/transfer_providers.dart';
 import '../state/ui_prefs_providers.dart';
 import '../util/large_landscape.dart';
 import 'compose_bar.dart';
+import 'file_browser_screen.dart';
 import 'ghostty_terminal_view.dart';
 import 'host_key_review.dart';
 import 'ios_right_gutter.dart';
@@ -52,7 +54,7 @@ const double kSessionSwipeThreshold = 50;
 /// Vertical space (logical px) the bottom session bar occupies (#615). Single
 /// source of truth shared by the compose-bar bottom reserve so a docked compose
 /// panel always clears the bar. ~25% smaller than the old hardcoded 48 — the
-/// bar's row padding was tightened to match (see `_SessionBar`).
+/// bar's row padding was tightened to match (see `SessionBar`).
 const double kSessionBarReserve = 36;
 
 class TerminalScreen extends ConsumerWidget {
@@ -113,6 +115,9 @@ class TerminalScreen extends ConsumerWidget {
     final swatchColor =
         ref.watch(sessionColorProvider(activeEntry.id)) ??
         activePalette.theme.cursor;
+    // #1346: the active session's running download shows on the bar; a tap
+    // opens that session's browser, where the progress row and its cancel are.
+    final transfer = ref.watch(downloadTransferProvider(activeEntry.id));
 
     // No top AppBar (#566 follow-up): terminal real estate is at a premium and
     // the PWA is a full-screen terminal with bottom-only chrome. The session
@@ -133,7 +138,7 @@ class TerminalScreen extends ConsumerWidget {
     // (#1086) it moves to the TOP as a regular top menu (a hardware keyboard +
     // desktop-style chrome is assumed), and the terminal reclaims the bottom
     // space. Built once here so the swipe/compose wiring is identical either way.
-    final sessionBar = _SessionBar(
+    final sessionBar = SessionBar(
       // #1086: on a tablet the bar is a COMPACT top-left indicator that drops
       // its menu DOWN from the top strip; on a phone it's the full-width
       // centered bottom bar. Same instance either way (only one `if` renders it).
@@ -164,6 +169,13 @@ class TerminalScreen extends ConsumerWidget {
       composeOn: composeBarVisible,
       onToggleCompose: () =>
           ref.read(composeBarVisibleProvider.notifier).toggle(),
+      transferStatus: (transfer?.isRunning ?? false)
+          ? SessionTransferIndicator(
+              transfer: transfer!,
+              onTap: () =>
+                  openFileBrowserForSession(context, ref, activeEntry.id),
+            )
+          : null,
     );
 
     // #1334: the gutter reads the OUTER insets (SafeArea consumes the right
@@ -256,8 +268,9 @@ class TerminalScreen extends ConsumerWidget {
 /// can never steal the terminal's hardcoded vertical-scroll gesture. A swipe
 /// suppresses the immediately-following tap so a swipe doesn't also open the
 /// session menu.
-class _SessionBar extends StatefulWidget {
-  const _SessionBar({
+class SessionBar extends StatefulWidget {
+  const SessionBar({
+    super.key,
     required this.compact,
     required this.label,
     required this.sessionCount,
@@ -266,6 +279,8 @@ class _SessionBar extends StatefulWidget {
     required this.composeOn,
     required this.onToggleCompose,
     this.routeIcon,
+    this.transferStatus,
+    this.onSwitchToTerminal,
   });
 
   /// #1086: tablet/large-landscape mode. When true the bar renders as a compact
@@ -284,25 +299,36 @@ class _SessionBar extends StatefulWidget {
   final Color swatchColor;
 
   /// Called when a horizontal swipe crosses the threshold. `delta` is `+1` for
-  /// a left swipe (next session) and `-1` for a right swipe (previous).
-  final ValueChanged<int> onSwipe;
+  /// a left swipe (next session) and `-1` for a right swipe (previous). Null
+  /// (#1346: the file browser's copy of the bar) disables swipe-to-switch.
+  final ValueChanged<int>? onSwipe;
 
   /// #607: the bar's right-edge button toggles the compose bar (a per-moment
   /// action), replacing the old disconnect button (disconnect moved into the
   /// session menu — it's infrequent). [composeOn] drives the icon state.
   final bool composeOn;
-  final VoidCallback onToggleCompose;
+
+  /// Null hides the toggle (#1346: the file browser has no compose bar).
+  final VoidCallback? onToggleCompose;
 
   /// #1189: the tappable route glyph for a JUMPED session, built by the parent
   /// from the active entry's live hops. Null for a direct connection — which
   /// then gains no chrome at all.
   final Widget? routeIcon;
 
+  /// #1346: the running-transfer indicator ([SessionTransferIndicator]), shown
+  /// in the right slot before the compose toggle. Null when nothing runs.
+  final Widget? transferStatus;
+
+  /// #1346: when set (the bar on the file browser screen), a switch-to-terminal
+  /// control sits on the LEFT, right after the session count badge.
+  final VoidCallback? onSwitchToTerminal;
+
   @override
-  State<_SessionBar> createState() => _SessionBarState();
+  State<SessionBar> createState() => _SessionBarState();
 }
 
-class _SessionBarState extends State<_SessionBar> {
+class _SessionBarState extends State<SessionBar> {
   /// Accumulated horizontal travel for the in-flight drag.
   double _dragDx = 0;
 
@@ -326,11 +352,12 @@ class _SessionBarState extends State<_SessionBar> {
         _dragDx += details.delta.dx;
       },
       onHorizontalDragEnd: (_) {
-        if (_dragDx.abs() < kSessionSwipeThreshold) return;
+        final onSwipe = widget.onSwipe;
+        if (onSwipe == null || _dragDx.abs() < kSessionSwipeThreshold) return;
         _swipeOccurred = true;
         // Moving content left (negative dx) advances to the next session;
         // moving right (positive dx) goes to the previous one.
-        widget.onSwipe(_dragDx < 0 ? 1 : -1);
+        onSwipe(_dragDx < 0 ? 1 : -1);
       },
       child: widget.compact
           ? _buildCompactBar(context, theme)
@@ -342,7 +369,7 @@ class _SessionBarState extends State<_SessionBar> {
   /// rises ABOVE the bar; on a tablet (compact top strip) it drops DOWN from the
   /// strip (owner 2026-07-20: "menu should extend from the menu bar"). Suppresses
   /// the tap that fires at the tail of a swipe so swipe-to-switch (#568) doesn't
-  /// also pop the menu. `context` is the _SessionBar element, so `context.size`
+  /// also pop the menu. `context` is the SessionBar element, so `context.size`
   /// is the bar's own height.
   void _openMenu(BuildContext context) {
     if (_swipeOccurred) {
@@ -360,6 +387,7 @@ class _SessionBarState extends State<_SessionBar> {
   /// #607: compose-bar toggle at the bar's right edge (replaced disconnect,
   /// which moved into the session menu). Shared by both bar layouts.
   Widget _composeToggle(ThemeData theme) {
+    if (widget.onToggleCompose == null) return const SizedBox.shrink();
     return IconButton(
       key: const Key('session-bar-compose-toggle'),
       tooltip: widget.composeOn ? 'Hide compose bar' : 'Compose (swipe / voice)',
@@ -380,6 +408,25 @@ class _SessionBarState extends State<_SessionBar> {
   /// edge. Unlike the phone bar there is no centered-title overlay: the label
   /// sits inline next to the menu affordance, anchored top-left ("session bar
   /// shrinks to top left", owner 2026-07-20). Same test keys as the phone bar.
+  /// #1346: the browser's switch-to-terminal control, placed after the count
+  /// badge. A real button inside the menu InkWell, so it owns its own tap.
+  List<Widget> _switchToTerminal() {
+    final onSwitch = widget.onSwitchToTerminal;
+    if (onSwitch == null) return const [];
+    return [
+      const SizedBox(width: 12),
+      IconButton(
+        key: const Key('session-bar-to-terminal'),
+        tooltip: 'Switch to terminal',
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 28),
+        padding: EdgeInsets.zero,
+        icon: const Icon(Icons.terminal, size: 18),
+        onPressed: onSwitch,
+      ),
+    ];
+  }
+
   Widget _buildCompactBar(BuildContext context, ThemeData theme) {
     return Material(
       key: const Key('session-bar'),
@@ -400,6 +447,7 @@ class _SessionBarState extends State<_SessionBar> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _MenuIconWithCount(count: widget.sessionCount),
+                    ..._switchToTerminal(),
                     const SizedBox(width: 12),
                     Container(
                       key: const Key('session-bar-swatch'),
@@ -426,6 +474,7 @@ class _SessionBarState extends State<_SessionBar> {
           // #1189: outside the menu InkWell so the glyph owns its own tap.
           if (widget.routeIcon != null) widget.routeIcon!,
           const Spacer(),
+          if (widget.transferStatus != null) widget.transferStatus!,
           _composeToggle(theme),
         ],
       ),
@@ -437,6 +486,10 @@ class _SessionBarState extends State<_SessionBar> {
   /// left menu icon/count and the right compose toggle and never collides with
   /// them. Symmetric so the title's center stays on the bar's center.
   static const double _titleSideInset = 48;
+
+  /// #1346: extra symmetric inset while the switch control or the transfer
+  /// indicator occupy the sides, so the centered title still clears them.
+  static const double _extraSideInset = 56;
 
   Widget _buildBar(BuildContext context, ThemeData theme) {
     // #651/#653: the title (+ #653 swatch tag) is CENTERED across the full bar
@@ -479,11 +532,14 @@ class _SessionBarState extends State<_SessionBar> {
                         // "expand" affordance was misleading. The title moved
                         // OUT of this row into the centered overlay (#651).
                         _MenuIconWithCount(count: widget.sessionCount),
+                        ..._switchToTerminal(),
                       ],
                     ),
                   ),
                 ),
               ),
+              // #1346: transfer status in the right slot the owner circled.
+              if (widget.transferStatus != null) widget.transferStatus!,
               // #607: compose-bar toggle replaces the disconnect button.
               // Reflects on/off; disconnect now lives in the session menu.
               _composeToggle(theme),
@@ -497,7 +553,13 @@ class _SessionBarState extends State<_SessionBar> {
           // sits beside them as a real tap target (an IgnorePointer over it
           // would make the whole affordance dead).
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _titleSideInset),
+            padding: EdgeInsets.symmetric(
+              horizontal:
+                  widget.transferStatus != null ||
+                      widget.onSwitchToTerminal != null
+                  ? _titleSideInset + _extraSideInset
+                  : _titleSideInset,
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
@@ -580,6 +642,62 @@ class _MenuIconWithCount extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// #1346: compact transfer status for the session bar's right slot: a small
+/// determinate ring (theme-tinted) plus the percent, or the received size when
+/// the total is unknown. [onTap] null on the browser's own bar (already there).
+class SessionTransferIndicator extends StatelessWidget {
+  const SessionTransferIndicator({
+    super.key,
+    required this.transfer,
+    this.onTap,
+  });
+
+  final DownloadTransfer transfer;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final total = transfer.total;
+    final value = (total != null && total > 0)
+        ? (transfer.received / total).clamp(0.0, 1.0)
+        : null;
+    final text = value != null
+        ? '${(value * 100).floor()}%'
+        : formatSize(transfer.received);
+    return Tooltip(
+      message: 'Downloading ${transfer.name}',
+      child: InkWell(
+        key: const Key('session-bar-transfer'),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(value: value, strokeWidth: 2),
+              ),
+              const SizedBox(width: 4),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 52),
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

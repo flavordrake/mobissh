@@ -32,10 +32,13 @@ import '../state/sessions.dart';
 import '../state/transfer_providers.dart';
 import '../state/ui_prefs_providers.dart';
 import '../storage/favorites_store.dart';
+import '../util/large_landscape.dart';
 import '../util/relative_time.dart';
 import 'favorites_menu_sheet.dart';
 import 'file_viewer_registry.dart';
 import 'pdf_viewer_screen.dart';
+import 'session_route_details.dart';
+import 'terminal_screen.dart' show SessionBar, SessionTransferIndicator;
 import 'top_toast.dart';
 
 // `downloadSinkFactoryProvider` moved to services/sftp_download.dart (#1038):
@@ -998,6 +1001,7 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
     // the swatch matches the session bar (#653). The browser already knows its
     // [widget.sessionId]; reuse the same label + color sources as terminal_screen.
     SessionEntry? entry;
+    final sessionCount = ref.watch(sessionsProvider).entries.length;
     for (final e in ref.watch(sessionsProvider).entries) {
       if (e.id == widget.sessionId) {
         entry = e;
@@ -1008,6 +1012,29 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
     final swatchColor =
         ref.watch(sessionColorProvider(widget.sessionId)) ??
         ref.watch(sessionTerminalThemeProvider(widget.sessionId)).theme.cursor;
+    // #1346: the terminal screen's session bar stays in view on the browser so
+    // the transfer status is always visible; here it also carries a
+    // switch-to-terminal control after the count badge. No swipe-to-switch and
+    // no compose toggle: both act on the terminal, which is not on screen.
+    final largeLandscape = isLargeLandscape(MediaQuery.sizeOf(context));
+    final sessionBar = entry == null
+        ? null
+        : SessionBar(
+            compact: largeLandscape,
+            label: label,
+            routeIcon: entry.jumpHops.isEmpty
+                ? null
+                : SessionRouteIcon(entry: entry),
+            sessionCount: sessionCount,
+            swatchColor: swatchColor,
+            onSwipe: null,
+            composeOn: false,
+            onToggleCompose: null,
+            transferStatus: downloading
+                ? SessionTransferIndicator(transfer: transfer!)
+                : null,
+            onSwitchToTerminal: _backToTerminal,
+          );
     // #1102: back walks the directory history. `canPop` mirrors the history so
     // the platform (predictive back included) knows whether this route really
     // pops; with history left, the pop is intercepted and consumed here. The
@@ -1184,8 +1211,14 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
             ),
           ),
         ),
+        // Phone: at the bottom, as on the terminal. Large landscape: at the
+        // top, where the compact bar's menu drops down from (#1086).
+        bottomNavigationBar: largeLandscape || sessionBar == null
+            ? null
+            : SafeArea(top: false, child: sessionBar),
         body: Column(
           children: [
+            if (largeLandscape && sessionBar != null) sessionBar,
             if (downloading)
               _DownloadProgress(
                 key: const Key('file-browser-download-progress'),

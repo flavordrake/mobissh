@@ -267,8 +267,12 @@ void main() {
     );
     await _pump(tester);
 
-    // Header reflects WHICH server is being browsed (#740).
-    expect(find.text('Prod box'), findsOneWidget);
+    // Header reflects WHICH server is being browsed (#740). Scoped to the app
+    // bar: the session bar on this screen (#1346) names the server too.
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('Prod box')),
+      findsOneWidget,
+    );
     // Color swatch present.
     expect(find.byKey(const Key('file-browser-swatch')), findsOneWidget);
 
