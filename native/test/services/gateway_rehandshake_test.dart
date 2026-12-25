@@ -424,6 +424,50 @@ void main() {
       },
     );
   });
+
+  // Owner run, #1346 part B branch (2026-12-25): after a disconnect stopped the
+  // service, the old worker's late `closed` event flipped the gateway READY, so
+  // the reconnect's `connect` went to a stopping service and was lost
+  // (detection_exception_995 "never reached the terminal screen").
+  group('After markServiceStopped only a ready event re-arms the gateway', () {
+    test('a late non-ready event stays forwarded but does not flush', () async {
+      final pair = StubFftTransportPair();
+      addTearDown(pair.dispose);
+      final toTask = <Map<String, dynamic>>[];
+      pair.taskSide.registerReceiver((d) {
+        toTask.add(Map<String, dynamic>.from(d as Map));
+      });
+      final ui = FlutterForegroundSshGateway(transport: pair.uiSide);
+      addTearDown(ui.dispose);
+      final fromTask = <Map<String, dynamic>>[];
+      ui.incoming.listen(fromTask.add);
+
+      pair.taskSide.send(const SshTaskReadyEvent().toJson());
+      await _drain();
+      expect(ui.isReady, isTrue);
+
+      ui.markServiceStopped();
+      ui.send(_connect('sid').toJson());
+      pair.taskSide.send(const SshClosedEvent(sessionId: 'sid').toJson());
+      await _drain();
+      expect(fromTask.last['kind'], SshTaskEventKind.closed.name,
+          reason: 'the late event still reaches the session');
+      expect(ui.isReady, isFalse,
+          reason: 'a late event from the stopping worker is not readiness');
+      expect(toTask.where((m) => m['kind'] == SshTaskCommandKind.connect.name),
+          isEmpty,
+          reason: 'the connect must wait for the next worker');
+
+      pair.taskSide.send(const SshTaskReadyEvent().toJson());
+      await _drain();
+      expect(ui.isReady, isTrue);
+      expect(
+        toTask.where((m) => m['kind'] == SshTaskCommandKind.connect.name).length,
+        1,
+        reason: 'the next worker\'s ready flushes the connect exactly once',
+      );
+    });
+  });
 }
 
 /// Test helper — a [TaskSideFftTransport] fed by a [StubFftTransport] pair side

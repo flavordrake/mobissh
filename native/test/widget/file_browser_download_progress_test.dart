@@ -80,7 +80,7 @@ class _DlSftp implements SftpSession {
     String remotePath,
     String localPath, {
     required void Function(int done, int total) onProgress,
-    int chunkSize = 64 * 1024,
+    Future<void>? cancel,
   }) async {
     downloadFileCalled = true;
     onProgress(0, fileSize);

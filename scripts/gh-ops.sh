@@ -13,7 +13,7 @@
 #   close   ISSUE [--body-file FILE]      Close with comment from file
 #   search  QUERY                         Search open issues, JSON output
 #   version                               Print code hash + server meta
-#   pr-create --head BRANCH --title T --body-file F [--label L ...]  Create PR
+#   pr-create --head BRANCH --title T --body-file F [--base B] [--label L ...]  Create PR (--base for a stacked PR)
 #   pr-merge  PR_NUM [--squash|--merge|--rebase]  Merge and delete branch
 #   pr-close  PR_NUM [--comment "TEXT"]   Close PR with optional comment
 #   integrate PR_NUM ISSUE_NUM [--merge|--squash|--rebase]  Merge PR, close issue, pull main
@@ -177,6 +177,7 @@ case "$CMD" in
 
   pr-create)
     HEAD=""
+    BASE=""
     TITLE=""
     BODY=""
     BODY_FILE=""
@@ -184,6 +185,7 @@ case "$CMD" in
     while [[ $# -gt 0 ]]; do
       case $1 in
         --head) HEAD="$2"; shift 2 ;;
+        --base) BASE="$2"; shift 2 ;;
         --title) TITLE="$2"; shift 2 ;;
         --body) BODY="$2"; shift 2 ;;
         --body-file) BODY_FILE="$2"; shift 2 ;;
@@ -199,6 +201,7 @@ case "$CMD" in
       BODY="Bot PR for ${HEAD}"
     fi
     ARGS=(--head "$HEAD" --title "$TITLE" --body "$BODY")
+    if [ -n "$BASE" ]; then ARGS+=(--base "$BASE"); fi
     for l in "${PR_LABELS[@]+"${PR_LABELS[@]}"}"; do
       ARGS+=(--label "$l")
     done

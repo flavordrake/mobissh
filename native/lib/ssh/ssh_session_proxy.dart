@@ -375,6 +375,15 @@ class SshSessionProxy {
     );
   }
 
+  /// Cancel the streaming download [requestId] started by [sftpDownloadFile]
+  /// (#1346). The task stops reading and replies with an [SftpErrorEvent]
+  /// ('Cancelled') on [sftpEvents].
+  void sftpCancel({required String requestId}) {
+    gateway.send(
+      SftpCancelCommand(sessionId: sessionId, requestId: requestId).toJson(),
+    );
+  }
+
   /// Request a WHOLE-FILE upload over SFTP (#892). [bytes] are written to the
   /// remote file at [path] (write|create|truncate). The terminal
   /// [SftpUploadDoneEvent] (or [SftpErrorEvent]) arrives on [sftpEvents] keyed

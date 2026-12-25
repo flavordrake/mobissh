@@ -25,6 +25,7 @@ import 'package:mobissh/ssh/ssh_connect_params.dart';
 import 'package:mobissh/ssh/ssh_session.dart';
 import 'package:mobissh/state/session_host_providers.dart';
 import 'package:mobissh/state/sessions.dart';
+import 'package:mobissh/state/transfer_providers.dart';
 import 'package:mobissh/ui/file_browser_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -43,6 +44,9 @@ class _ParkedSftp implements SftpSession {
   final bool failAfterRelease;
   final Completer<void> release = Completer<void>();
   int downloadFileCalls = 0;
+
+  /// #1346 part B: set when the host fires the cancel signal it passes in.
+  bool cancelSignalled = false;
 
   @override
   Future<List<SftpEntry>> list(String path) async => [
@@ -64,11 +68,17 @@ class _ParkedSftp implements SftpSession {
     String remotePath,
     String localPath, {
     required void Function(int done, int total) onProgress,
-    int chunkSize = 64 * 1024,
+    Future<void>? cancel,
   }) async {
     downloadFileCalls++;
     onProgress(fileSize ~/ 2, fileSize);
-    await release.future;
+    final cancelled = Completer<void>();
+    unawaited(cancel?.then((_) {
+      cancelSignalled = true;
+      if (!cancelled.isCompleted) cancelled.complete();
+    }));
+    await Future.any([release.future, cancelled.future]);
+    if (cancelSignalled) throw const DownloadCancelledException();
     if (failAfterRelease) throw StateError('connection lost');
     onProgress(fileSize, fileSize);
     return fileSize;
@@ -140,10 +150,23 @@ Future<void> _finish(WidgetTester tester, _Harness h) async {
 }
 
 class _Harness {
-  _Harness(this.fake, this.target, this.host);
+  _Harness(
+    this.fake,
+    this.target,
+    this.host,
+    this.container,
+    this.sessionId,
+    this.closedSeen,
+  );
   final _ParkedSftp fake;
   final _FakeTarget target;
   final SessionHost host;
+  final ProviderContainer container;
+  final String sessionId;
+
+  /// Whether the host has sent SshClosedEvent for [sessionId] (its teardown,
+  /// including the controller's timers, has finished).
+  final bool Function() closedSeen;
 }
 
 /// Terminal base route with an "open files" button; returns once the browser
@@ -181,6 +204,14 @@ Future<_Harness> _startDownloadThenClose(
     auth: SshAuth.password('p'),
   );
   final entry = container.read(sessionsProvider.notifier).addOrActivate(params);
+  var closedSeen = false;
+  final closedSub = pair.uiSide.incoming.listen((json) {
+    if (json['kind'] == SshTaskEventKind.closed.name &&
+        json['sessionId'] == entry.id) {
+      closedSeen = true;
+    }
+  });
+  addTearDown(closedSub.cancel);
   entry.proxy.connect(params);
 
   await tester.pumpWidget(
@@ -213,7 +244,7 @@ Future<_Harness> _startDownloadThenClose(
     tester,
     () => find.byType(FileBrowserScreen).evaluate().isEmpty,
   );
-  return _Harness(fake, target, host);
+  return _Harness(fake, target, host, container, entry.id, () => closedSeen);
 }
 
 void main() {
@@ -272,6 +303,43 @@ void main() {
     expect(h.target.aborted, isFalse, reason: 'still running after close');
     h.fake.release.complete();
     await _pumpUntil(tester, () => h.target.aborted);
+    expect(h.target.publishCount, 0);
+    await _finish(tester, h);
+  });
+
+  testWidgets('the progress row X sends a task-side cancel (#1346 part B)',
+      (tester) async {
+    final h = await _startDownloadThenClose(tester);
+    await tester.tap(find.byKey(const Key('open-files')));
+    await _pump(tester);
+    await tester.tap(find.byKey(const Key('file-browser-download-cancel')));
+    await _pumpUntil(tester, () => h.fake.cancelSignalled);
+    await _pumpUntil(tester, () => h.target.aborted);
+    await _pump(tester);
+    expect(h.container.read(downloadTransferProvider(h.sessionId)), isNull);
+    expect(find.byKey(_progressKey), findsNothing);
+    expect(h.target.publishCount, 0);
+    await _finish(tester, h);
+  });
+
+  testWidgets('closing the session drops its transfer (#1346 part B)',
+      (tester) async {
+    final h = await _startDownloadThenClose(tester);
+    expect(h.container.read(downloadTransferProvider(h.sessionId)), isNotNull);
+    h.container.read(sessionsProvider.notifier).close(h.sessionId);
+    await _pumpUntil(tester, () => h.target.aborted);
+    // The host's session teardown awaits futures the fake clock does not drain
+    // (#1178), so tick real time, bounded, until it reports the session closed;
+    // that also cancels the controller's ready timer before the test ends.
+    for (var i = 0; i < 200 && !h.closedSeen(); i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(h.closedSeen(), isTrue, reason: 'the host tore the session down');
+    expect(h.container.read(downloadTransferProvider(h.sessionId)), isNull,
+        reason: 'a closed session keeps no transfer entry');
     expect(h.target.publishCount, 0);
     await _finish(tester, h);
   });

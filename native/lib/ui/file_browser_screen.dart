@@ -449,11 +449,10 @@ class _FileBrowserScreenState extends ConsumerState<FileBrowserScreen> {
     _list(_path);
   }
 
-  /// Cancel an in-flight download (#976). The session's transfer stops
-  /// tracking the request and deletes the partial staging file; a task-side
-  /// cancel is #1346 part B.
+  /// Cancel an in-flight download (#976, #1346): the task stops reading the
+  /// remote file and the partial staging file is deleted.
   Future<void> _cancelDownload() async {
-    await ref.read(downloadTransferProvider(widget.sessionId).notifier).abandon();
+    await ref.read(downloadTransferProvider(widget.sessionId).notifier).cancel();
     _snack('Download cancelled');
   }
 

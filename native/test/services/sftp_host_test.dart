@@ -132,7 +132,7 @@ class FakeSftpSession implements SftpSession {
     String remotePath,
     String localPath, {
     required void Function(int done, int total) onProgress,
-    int chunkSize = 64 * 1024,
+    Future<void>? cancel,
   }) async {
     lastDownloadFileRemote = remotePath;
     lastDownloadFileLocal = localPath;
@@ -1002,7 +1002,7 @@ class _ShortSftpSession extends FakeSftpSession {
     String remotePath,
     String localPath, {
     required void Function(int done, int total) onProgress,
-    int chunkSize = 64 * 1024,
+    Future<void>? cancel,
   }) async {
     onProgress(0, fileBytes.length);
     onProgress(_short, fileBytes.length);

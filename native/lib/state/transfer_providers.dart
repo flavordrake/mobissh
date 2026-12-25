@@ -122,6 +122,10 @@ class DownloadTransferNotifier extends StateNotifier<DownloadTransfer?> {
   final SshSessionProxy? Function() _proxyLookup;
 
   StreamSubscription<SshTaskEvent>? _sub;
+
+  /// The proxy the running download was started on, kept so [cancel] and
+  /// [dispose] can reach the task without a provider read.
+  SshSessionProxy? _proxy;
   DownloadProgressThrottle? _throttle;
   Stopwatch? _stopwatch;
   int _seq = 0;
@@ -139,6 +143,7 @@ class DownloadTransferNotifier extends StateNotifier<DownloadTransfer?> {
     final proxy = _proxyLookup();
     if (proxy == null) return false;
     _sub ??= proxy.sftpEvents.listen(_onEvent);
+    _proxy = proxy;
     final reqId = '$sessionId#dl${_seq++}';
     _throttle = DownloadProgressThrottle();
     _stopwatch = Stopwatch()..start();
@@ -157,12 +162,14 @@ class DownloadTransferNotifier extends StateNotifier<DownloadTransfer?> {
     return true;
   }
 
-  /// Stop tracking the running download and delete its staging file. There is
-  /// no task-side cancel yet (#1346 part B); later events for this request id
-  /// no longer match and are ignored.
-  Future<void> abandon() async {
+  /// Cancel the running download (#1346): tell the task to stop reading (it
+  /// closes the remote handle, deletes the partial and replies 'Cancelled'),
+  /// stop tracking the request and delete the staging file. The task's
+  /// cancelled reply no longer matches and is ignored.
+  Future<void> cancel() async {
     final t = state;
     if (t == null || !t.isRunning) return;
+    _proxy?.sftpCancel(requestId: t.requestId);
     _stopClock();
     state = null;
     await t.target.abort();
@@ -230,15 +237,23 @@ class DownloadTransferNotifier extends StateNotifier<DownloadTransfer?> {
     _stopwatch = null;
   }
 
+  /// The session closed (see [SessionsNotifier.close]): a running download is
+  /// cancelled task-side and its staging file deleted.
   @override
   void dispose() {
+    final t = state;
+    if (t != null && t.isRunning) {
+      _proxy?.sftpCancel(requestId: t.requestId);
+      unawaited(t.target.abort());
+    }
     _sub?.cancel();
     super.dispose();
   }
 }
 
 /// The session's download transfer, keyed by session id. Not auto-disposed: it
-/// must outlive the file browser that started it.
+/// must outlive the file browser that started it. [SessionsNotifier.close]
+/// invalidates it, so a closed session keeps no transfer entry (#1346).
 final downloadTransferProvider =
     StateNotifierProvider.family<
       DownloadTransferNotifier,
