@@ -44,7 +44,7 @@
 # mermaid_markdown_render (#1201) recovered on the #1340 branch in the chunked run
 # and again in a subset run (logs chunked-1340, subset-1340-d): known-red -> expect,
 # expect 79 -> 80, known-red 9 -> 8.
-accepted  | 20260920T155254Z | expect=81 | known-red=8 | elsewhere=1
+accepted  | 20260920T155254Z | expect=82 | known-red=8 | elsewhere=1
 
 # --- not this suite's to run ------------------------------------------------
 # Cross-checked against the test's own `// Runner:` header: a test declares its
@@ -78,6 +78,7 @@ expect    | active_session_reconnect_test.dart
 expect    | attention_host_suppression_test.dart
 expect    | attention_signal_measurement_test.dart
 expect    | download_main_thread_1340_test.dart
+expect    | downloads_publish_name_test.dart
 expect    | attention_notification_post_test.dart
 expect    | background_snapshot_gate_test.dart
 # #1259: new, not yet device-run (fleet emulator down at authoring).
