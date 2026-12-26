@@ -348,7 +348,15 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun guessMimeType(fileName: String): String {
-        val ext = MimeTypeMap.getFileExtensionFromUrl(fileName)?.lowercase(java.util.Locale.US)
+        // Not MimeTypeMap.getFileExtensionFromUrl: it returns "" for names with
+        // spaces, brackets or '&', so MediaStore got octet-stream and put its
+        // collision suffix after the extension ("x.webm (1)", #1346 owner report).
+        val dot = fileName.lastIndexOf('.')
+        val ext = if (dot > 0 && dot < fileName.length - 1) {
+            fileName.substring(dot + 1).lowercase(java.util.Locale.US)
+        } else {
+            null
+        }
         val fromMap = if (!ext.isNullOrEmpty()) {
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
         } else {
