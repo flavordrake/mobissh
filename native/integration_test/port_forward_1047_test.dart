@@ -1,3 +1,4 @@
+// Teardown (always): scripts/port-forward-1047-teardown.sh
 // On-emulator ssh -L port-forward integration (#1047).
 //
 // The REAL proof: the headless engine/host tests fake the direct-tcpip
