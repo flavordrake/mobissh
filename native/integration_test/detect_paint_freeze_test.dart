@@ -27,6 +27,7 @@ import 'package:mobissh/state/sessions.dart';
 import 'package:mobissh/ui/ghostty_terminal_view.dart';
 
 import 'support/connect_helpers.dart';
+import 'support/tmux_setup.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -94,17 +95,15 @@ void main() {
       void send(String cmd) =>
           entry.proxy.sendInput(Uint8List.fromList(utf8.encode(cmd)));
 
-      // tmux mouse on (alt screen, the device environment). Re-send the mouse
-      // enable periodically — under emulator load tmux can be slow to start, and
-      // a single early `set -g mouse on` can land before the server is ready.
-      send('tmux kill-server 2>/dev/null; tmux set -g mouse on \\; new -s p\n');
-      for (var i = 0; i < 60; i++) {
-        await tester.pump(const Duration(milliseconds: 500));
-        if (controller.mouseTracking != MouseTracking.none) break;
-        if (i % 8 == 7) send('tmux set -g mouse on\n');
-      }
-      expect(controller.mouseTracking, isNot(MouseTracking.none),
-          reason: 'tmux mouse mode never engaged');
+      // tmux mouse on (alt screen, the device environment), step by step
+      // (#1352: the blind one-liner raced the shell and the dying old server).
+      await startTmuxWithMouse(
+        tester,
+        send: send,
+        out: out,
+        mouseTracking: () => controller.mouseTracking,
+        session: 'p',
+      );
       send('tmux set -g status off\n');
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 250));

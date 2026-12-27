@@ -36,6 +36,7 @@ import 'package:mobissh/state/sessions.dart';
 import 'package:mobissh/ui/ghostty_terminal_view.dart';
 
 import 'support/connect_helpers.dart';
+import 'support/tmux_setup.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -155,21 +156,12 @@ void main() {
       // a different scroll model than plain-shell scrollback (which the emulator
       // already proved copies correctly). status OFF so its ~1s clock redraw
       // doesn't race the scroll.
-      entry.proxy.sendInput(
-        Uint8List.fromList(
-          utf8.encode(
-            'tmux kill-server 2>/dev/null; tmux set -g mouse on \\; new -s s\n',
-          ),
-        ),
-      );
-      for (var i = 0; i < 24; i++) {
-        await tester.pump(const Duration(milliseconds: 500));
-        if (controller.mouseTracking != MouseTracking.none) break;
-      }
-      expect(
-        controller.mouseTracking,
-        isNot(MouseTracking.none),
-        reason: 'tmux mouse mode never engaged — not the owner environment',
+      await startTmuxWithMouse(
+        tester,
+        send: (s) => entry.proxy.sendInput(Uint8List.fromList(utf8.encode(s))),
+        out: out,
+        mouseTracking: () => controller.mouseTracking,
+        session: 's',
       );
       // Let the tmux shell come up + settle before driving it.
       for (var i = 0; i < 16; i++) {
